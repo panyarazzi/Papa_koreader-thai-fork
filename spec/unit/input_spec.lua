@@ -132,50 +132,35 @@ Event: time 1510346969.076908, -------------- SYN_REPORT ------------
 
     describe("G7S physical page key repeat suppression", function()
         local old_enabled
-        local old_state
 
-        setup(function()
+        before_each(function()
             old_enabled = Input.disable_g7s_page_key_repeat
-            old_state = Input.g7s_page_key_down
             Input.disable_g7s_page_key_repeat = true
-            Input.g7s_page_key_down = {}
         end)
 
-        teardown(function()
+        after_each(function()
             Input.disable_g7s_page_key_repeat = old_enabled
-            Input.g7s_page_key_down = old_state
         end)
 
-        it("allows one press, suppresses duplicate DOWN and repeat, then allows the next press after UP", function()
-            local ev = { code = 24, value = 1 }
-            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent(ev, "LPgBack"))
-
-            -- Some Android paths may report a held-key repeat as another DOWN.
-            assert.is_true(Input:shouldIgnoreG7SPageKeyEvent(ev, "LPgBack"))
+        it("suppresses KEY_REPEAT but preserves every DOWN and UP", function()
+            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 1 }, "LPgBack"))
+            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 1 }, "LPgBack"))
             assert.is_true(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 2 }, "LPgBack"))
-
             assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 0 }, "LPgBack"))
-            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent(ev, "LPgBack"))
-            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 0 }, "LPgBack"))
+            assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 1 }, "LPgBack"))
         end)
 
-        it("tracks forward and backward keys independently", function()
-            Input.g7s_page_key_down = {}
+        it("keeps forward and backward page keys independent", function()
             assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 1 }, "LPgBack"))
             assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 25, value = 1 }, "LPgFwd"))
-            assert.is_true(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 1 }, "LPgBack"))
-            assert.is_true(Input:shouldIgnoreG7SPageKeyEvent({ code = 25, value = 1 }, "LPgFwd"))
-
-            Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 0 }, "LPgBack")
-            Input:shouldIgnoreG7SPageKeyEvent({ code = 25, value = 0 }, "LPgFwd")
+            assert.is_true(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 2 }, "LPgBack"))
+            assert.is_true(Input:shouldIgnoreG7SPageKeyEvent({ code = 25, value = 2 }, "LPgFwd"))
         end)
 
-        it("does not suppress other keys or when the G7S guard is disabled", function()
-            Input.g7s_page_key_down = {}
+        it("does not suppress other keys or when the guard is disabled", function()
             assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 115, value = 2 }, "LPgBack"))
             Input.disable_g7s_page_key_repeat = false
             assert.is_false(Input:shouldIgnoreG7SPageKeyEvent({ code = 24, value = 2 }, "LPgBack"))
-            Input.disable_g7s_page_key_repeat = true
         end)
     end)
 
