@@ -628,10 +628,6 @@ function Input:resetState()
     end
     self:clearTimeouts()
 
-    -- A lost focus can also mean we will never receive the matching key-up.
-    -- Clear the G7S page-key latch so the next physical press is not stuck.
-    self.g7s_page_key_down = {}
-
     -- Drop the slots on our end, too
     self:newFrame()
     self.cur_slot = self.main_finger_slot
@@ -642,9 +638,9 @@ function Input:resetState()
     }
 end
 
--- Suppress held-key repeats for the two G7S physical page keys only.
--- This does not intercept Android's key handling: the OS still receives the
--- original DOWN/UP sequence and can perform its long-press frontlight action.
+-- Suppress only EV_KEY repeat events for the G7S page keys.
+-- Keep every DOWN and UP event intact: device firmware may use the held-key
+-- sequence for its own long-press action (for example, frontlight control).
 function Input:shouldIgnoreG7SPageKeyEvent(ev, keycode)
     if not self.disable_g7s_page_key_repeat
         or (ev.code ~= 24 and ev.code ~= 25)
@@ -652,20 +648,7 @@ function Input:shouldIgnoreG7SPageKeyEvent(ev, keycode)
         return false
     end
 
-    self.g7s_page_key_down = self.g7s_page_key_down or {}
-
-    if ev.value == KEY_REPEAT then
-        return true
-    elseif ev.value == KEY_PRESS then
-        if self.g7s_page_key_down[ev.code] then
-            return true
-        end
-        self.g7s_page_key_down[ev.code] = true
-    elseif ev.value == KEY_RELEASE then
-        self.g7s_page_key_down[ev.code] = nil
-    end
-
-    return false
+    return ev.value == KEY_REPEAT
 end
 
 function Input:handleKeyBoardEv(ev)
@@ -746,9 +729,7 @@ function Input:handleKeyBoardEv(ev)
 
     local keycode = self.event_map[ev.code]
     -- Meebook G7S page keys are exposed to KOReader as Android key codes 24/25.
-    -- Ignore both explicit repeat events and duplicate DOWN events while the same
-    -- key is held. Some Android input paths may surface a repeated DOWN as another
-    -- press instead of KEY_REPEAT. Keep the first DOWN and matching UP intact.
+    -- Drop KEY_REPEAT from KOReader paging, but preserve DOWN/UP for device actions.
     if self:shouldIgnoreG7SPageKeyEvent(ev, keycode) then
         return
     end
