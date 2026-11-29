@@ -60,3 +60,36 @@ The application layer must also set the new DrawContext option when rendering PD
 ## Current status
 
 Branch created from APK #33. This commit records the source-audit result and the safe integration boundary only. No runtime code, submodule pointer, APK, or release artifact has been changed or built yet. The next code step requires writable access to the exact `captainboto/koreader-base` submodule source (or an explicitly approved Papa-owned base fork); the connected GitHub source access could read the matching mirror commit but could not fetch the configured fork's file content.
+
+
+## Detailed upstream port delta (verified commit patches)
+
+The four upstream commits were inspected individually. The final API is not the first SMask prototype:
+
+- `2540fbf1ce66fd5c50d6228ceb5f78900254c462`: prototype adds `isolate_smask`, a custom SMask device, and an FFI entry point. It wraps every page render when the flag is set and falls back to ordinary rendering if device creation fails.
+- `94e3e35b14633c57a45321a1ff95e39d0f647923`: changes the public option to `background_cleanup`, gates the special device on page SMask detection, and propagates the option to the k2pdfopt page-pix path.
+- `a24ce8ebdea38b75595b96bc8500df52811c9165`: fixes ownership. The wrapper takes a reference to the underlying device, closes it from the wrapper close callback, and drops it from the wrapper drop callback. Lua then drops its original reference after wrapper creation and runs/close/drops the wrapper exactly once.
+- `a7813244c5036c1b65692a613503679190b9bafe`: renames the interface to transparency-mask terminology, detects both `PDF_NAME(SMask)` and `PDF_NAME(Mask)`, and uses `mupdf_close_device` (a bool-returning exception-safe wrapper) rather than calling raw close from Lua.
+
+### Final upstream C/FFI interface to port
+
+- `mupdf_new_transparency_mask_device(ctx, dev)`
+- `mupdf_page_has_transparency_mask(ctx, page)`
+- `mupdf_close_device(ctx, dev)`
+- `mupdf_run_page(ctx, page, dev, transform, cookie)` returns success/failure as bool
+- Lua DrawContext field: `bool background_cleanup`
+- Lua API: `setBackgroundCleanup(bool)` / `getBackgroundCleanup()`
+
+The final C device wraps the base device via `fz_keep_device`; its close/drop callbacks forward to the wrapped device. Its `fill_image` callback paints the image mask to the wrapped device, and the page detector scans the page resource XObject dictionary for either `/SMask` or `/Mask`.
+
+### Important integration caveats
+
+1. The initial prototype's fallback behavior must not be copied blindly into the final port. The final implementation treats failure to create the transparency-mask device as an error and uses explicit reference-count ownership.
+2. The `DrawContext` layout must be identical in C and LuaJIT FFI. Papa's existing structure differs from the final upstream structure (Papa's legacy `isolate_smask` field vs upstream's `saturation` plus `background_cleanup` layout), so field order and size must be checked against the exact Papa base headers before changing either side.
+3. The upstream detector uses MuPDF PDF internals (`pdf_page_from_fz_page`, resource XObject lookup, `PDF_NAME(SMask)`, `PDF_NAME(Mask)`). Availability and signatures must be verified against the exact MuPDF headers bundled by Papa; the failed attempt to read the nested MuPDF submodule means this compatibility point remains unverified.
+4. The upstream patch also adjusts k2pdfopt's `getPagePix` call signature to pass the background-cleanup option. Papa's call sites must be enumerated before porting; otherwise that rendering path may remain inconsistent.
+5. The final upstream wrapper introduces a bool-returning wrapper macro for exception-safe void operations. Papa's existing wrapper macro uses a sentinel `void*` return convention for void functions. Do not mix the two conventions or leave generated cdecl declarations stale.
+
+### Work completed in this step
+
+The final upstream commit patches are now recorded above. This is a source-level port specification, not a claim that the native code has been integrated or compiled. The remaining blocker is write access to a Papa-controlled `koreader-base` fork (or another explicitly approved writable base repository) and access to its pinned MuPDF submodule sources. The application branch remains based on APK #33 and unchanged apart from documentation.
