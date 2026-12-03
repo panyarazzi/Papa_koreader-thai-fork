@@ -571,7 +571,7 @@ body, h1, h2, h3, h4, h5, h6, div, li, td, th { text-indent: 0 !important; }
                 title = _("Show blockquote background"),
                 description = _("Give blockquote elements a visible light-gray background, without changing their text styling."),
                 priority = 5,
-                css = [[blockquote { background-color: #D0D0D0 !important; }]],
+                css = [[blockquote { background-color: #E5E5E5 !important; }]],
             },
         },
         {
