@@ -796,34 +796,53 @@ function MultiUser:createProfile(name, mode)
 
         for _, item in ipairs(history) do
             local book_path = type(item.file) == "string" and item.file or nil
-            if book_path and book_path:sub(1, 1) == "/" and not book_path:match("/%.%./") then
-                local sidecar_base = book_path:match("(.*)%.") or book_path
-                local hash = util.partialMD5(book_path)
-                local target_sidecar
-                if target_location == "hash" and hash then
-                    target_sidecar = stage_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
-                else
-                    target_sidecar = stage_dir .. "/docsettings" .. sidecar_base .. ".sdr"
+            local safe_path = book_path ~= nil and book_path:sub(1, 1) == "/"
+            if safe_path then
+                -- Reject dot segments before using the absolute book path as a
+                -- suffix under the staged profile directory.
+                for segment in book_path:gmatch("[^/]+") do
+                    if segment == "." or segment == ".." then
+                        safe_path = false
+                        break
+                    end
                 end
-
-                for _, location in ipairs(source_order) do
-                    local source_sidecar
-                    if location == "doc" then
-                        source_sidecar = sidecar_base .. ".sdr"
-                    elseif location == "dir" then
-                        source_sidecar = source_dir .. "/docsettings" .. sidecar_base .. ".sdr"
-                    elseif location == "hash" and hash then
-                        source_sidecar = source_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
+            end
+            if safe_path then
+                -- Strip the extension from the filename only. Matching the
+                -- final dot in the whole path can accidentally truncate a
+                -- dotted parent directory when a filename has no extension.
+                local parent = book_path:match("^(.*)/[^/]+$") or ""
+                local filename = book_path:match("([^/]+)$") or ""
+                local stem = filename:match("^(.*)%.[^%.]+$") or filename
+                if filename ~= "" and stem ~= "" then
+                    local sidecar_base = parent == "/" and ("/" .. stem) or (parent .. "/" .. stem)
+                    local hash = util.partialMD5(book_path)
+                    local target_sidecar
+                    if target_location == "hash" and hash then
+                        target_sidecar = stage_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
+                    else
+                        target_sidecar = stage_dir .. "/docsettings" .. sidecar_base .. ".sdr"
                     end
 
-                    if source_sidecar and lfs.attributes(source_sidecar, "mode") == "directory" then
-                        if lfs.attributes(target_sidecar, "mode") ~= nil then
-                            rmdir_r(target_sidecar)
+                    for _, location in ipairs(source_order) do
+                        local source_sidecar
+                        if location == "doc" then
+                            source_sidecar = sidecar_base .. ".sdr"
+                        elseif location == "dir" then
+                            source_sidecar = source_dir .. "/docsettings" .. sidecar_base .. ".sdr"
+                        elseif location == "hash" and hash then
+                            source_sidecar = source_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
                         end
-                        ok, err = copyTree(source_sidecar, target_sidecar)
-                        if not ok then
-                            rmdir_r(stage_dir)
-                            return false, T(_("Could not copy metadata for %1: %2"), book_path, tostring(err))
+
+                        if source_sidecar and lfs.attributes(source_sidecar, "mode") == "directory" then
+                            if lfs.attributes(target_sidecar, "mode") ~= nil then
+                                rmdir_r(target_sidecar)
+                            end
+                            ok, err = copyTree(source_sidecar, target_sidecar)
+                            if not ok then
+                                rmdir_r(stage_dir)
+                                return false, T(_("Could not copy metadata for %1: %2"), book_path, tostring(err))
+                            end
                         end
                     end
                 end
