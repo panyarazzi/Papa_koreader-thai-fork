@@ -6,8 +6,11 @@ on:
       - feature/multiuser-plugin-zip
     paths:
       - 'plugins/multiuser.koplugin/**'
+      - 'patches/1-multiuser.lua'
       - 'docs/multiuser-plugin-zip.md'
       - '.github/workflows/multiuser-plugin-zip.yml'
+      - 'reader.lua'
+      - 'frontend/userpatch.lua'
   workflow_dispatch:
 
 permissions:
@@ -19,25 +22,34 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Validate plugin entrypoints
+      - name: Validate plugin and startup adapter
         run: |
           set -euo pipefail
           test -s plugins/multiuser.koplugin/main.lua
           test -s plugins/multiuser.koplugin/_meta.lua
+          test -s patches/1-multiuser.lua
           grep -q 'return MultiUser' plugins/multiuser.koplugin/main.lua
-      - name: Assemble installable plugin directory
+          grep -q 'MULTIUSER_RECREATE_ANDROID_ACTIVITY' patches/1-multiuser.lua
+          grep -q 'patches' patches/1-multiuser.lua
+          grep -q 'userpatch.applyPatches(userpatch.early)' reader.lua
+          grep -q 'local DataStorage = require("datastorage")' reader.lua
+          grep -q 'function mod:_discover()' patches/1-multiuser.lua
+      - name: Assemble installable package
         run: |
           set -euo pipefail
-          mkdir -p package/plugins
+          mkdir -p package/plugins package/patches
           cp -a plugins/multiuser.koplugin package/plugins/
+          cp patches/1-multiuser.lua package/patches/
           cp docs/multiuser-plugin-zip.md package/README-MultiUser-Plugin.txt
           cd package
-          zip -qr ../Papa-MultiUser-Plugin.zip plugins README-MultiUser-Plugin.txt
+          zip -qr ../Papa-MultiUser-Plugin.zip plugins patches README-MultiUser-Plugin.txt
       - name: Validate ZIP contents
         run: |
           set -euo pipefail
           unzip -l Papa-MultiUser-Plugin.zip
           unzip -t Papa-MultiUser-Plugin.zip
+          test "$(unzip -Z1 Papa-MultiUser-Plugin.zip | grep -c '^plugins/multiuser.koplugin/')" -ge 3
+          unzip -Z1 Papa-MultiUser-Plugin.zip | grep -qx 'patches/1-multiuser.lua'
       - name: Upload plugin ZIP
         uses: actions/upload-artifact@v7
         with:
