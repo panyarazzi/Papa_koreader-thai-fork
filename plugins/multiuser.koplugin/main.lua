@@ -270,10 +270,55 @@ local function mkdir_p(path)
     for _, part in ipairs(parts) do
         current = current .. part .. "/"
         if lfs.attributes(current, "mode") ~= "directory" then
-            lfs.mkdir(current)
+            local ok, err = lfs.mkdir(current)
+            if not ok and lfs.attributes(current, "mode") ~= "directory" then
+                return false, err or ("Could not create " .. current)
+            end
         end
     end
     return lfs.attributes(path, "mode") == "directory"
+end
+
+-- Copy profile-owned settings and reading metadata only. Book files are
+-- never traversed: history/docsettings contain references and sidecars.
+local function copyFile(src, dst)
+    local input, err = io.open(src, "rb")
+    if not input then return false, err end
+    local data = input:read("*a")
+    input:close()
+    local output
+    output, err = io.open(dst, "wb")
+    if not output then return false, err end
+    local ok, write_err = output:write(data)
+    output:close()
+    if not ok then return false, write_err end
+    return true
+end
+
+local function copyTree(src, dst)
+    local attr = lfs.symlinkattributes and lfs.symlinkattributes(src) or lfs.attributes(src)
+    if not attr then return true end
+    if attr.mode == "link" then
+        return false, "Refusing to follow symbolic link: " .. src
+    elseif attr.mode == "directory" then
+        local ok, err = mkdir_p(dst)
+        if not ok then return false, err end
+        for entry in lfs.dir(src) do
+            if entry ~= "." and entry ~= ".." then
+                local child_ok, child_err = copyTree(src .. "/" .. entry, dst .. "/" .. entry)
+                if not child_ok then return false, child_err end
+            end
+        end
+        return true
+    elseif attr.mode == "file" then
+        local parent = dst:match("^(.*)/[^/]+$")
+        if parent then
+            local ok, err = mkdir_p(parent)
+            if not ok then return false, err end
+        end
+        return copyFile(src, dst)
+    end
+    return false, "Unsupported filesystem entry: " .. src
 end
 
 local function rmdir_r(path)
@@ -618,17 +663,75 @@ function MultiUser:switchToProfile(name)
     UIManager:restartKOReader()
 end
 
-function MultiUser:createProfile(name)
-    local profile_dir = self:getBaseDir() .. "/users/" .. name
-    if lfs.attributes(profile_dir, "mode") == "directory" then
+function MultiUser:createProfile(name, mode)
+    mode = mode or "empty"
+    if mode ~= "clone" and mode ~= "empty" then
+        return false, _("Invalid profile initialization mode.")
+    end
+
+    local users_root = self:getBaseDir() .. "/users"
+    local profile_dir = users_root .. "/" .. name
+    if lfs.attributes(profile_dir, "mode") ~= nil then
         return false, _("A profile with this name already exists.")
     end
-    if not mkdir_p(profile_dir) then
-        return false, _("Could not create profile directory.")
+    local ok, err = mkdir_p(users_root)
+    if not ok then return false, err or _("Could not create users directory.") end
+
+    -- Stage the complete profile beside its final path. Failed copies are
+    -- removed without exposing a partially initialized profile.
+    local stage_dir = profile_dir .. ".creating-" .. tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999))
+    if lfs.attributes(stage_dir, "mode") ~= nil then
+        return false, _("Could not allocate a temporary profile directory.")
     end
-    for _, sub in ipairs({"settings","docsettings","history","cache","plugins","patches","screenshots"}) do
-        mkdir_p(profile_dir.."/"..sub)
+    ok, err = mkdir_p(stage_dir)
+    if not ok then return false, err or _("Could not create temporary profile directory.") end
+
+    if mode == "clone" then
+        local source_dir = DataStorage:getDataDir()
+        local copy_dirs = {
+            "settings", "docsettings", "hashdocsettings", "history",
+            "fonts", "styletweaks",
+        }
+        local copy_files = { "settings.reader.lua", "history.lua" }
+        for _, sub in ipairs(copy_dirs) do
+            local source = source_dir .. "/" .. sub
+            if lfs.attributes(source, "mode") ~= nil then
+                ok, err = copyTree(source, stage_dir .. "/" .. sub)
+                if not ok then
+                    rmdir_r(stage_dir)
+                    return false, T(_("Could not copy %1: %2"), sub, tostring(err))
+                end
+            end
+        end
+        for _, filename in ipairs(copy_files) do
+            local source = source_dir .. "/" .. filename
+            if lfs.attributes(source, "mode") == "file" then
+                ok, err = copyFile(source, stage_dir .. "/" .. filename)
+                if not ok then
+                    rmdir_r(stage_dir)
+                    return false, T(_("Could not copy %1: %2"), filename, tostring(err))
+                end
+            end
+        end
     end
+
+    for _, sub in ipairs({
+        "settings", "docsettings", "hashdocsettings", "history",
+        "fonts", "styletweaks", "plugins", "patches", "screenshots",
+    }) do
+        ok, err = mkdir_p(stage_dir .. "/" .. sub)
+        if not ok then
+            rmdir_r(stage_dir)
+            return false, err or _("Could not initialize profile directories.")
+        end
+    end
+
+    ok, err = os.rename(stage_dir, profile_dir)
+    if not ok then
+        rmdir_r(stage_dir)
+        return false, err or _("Could not finalize the new profile.")
+    end
+
     local users_data = self:loadUsers()
     local po = users_data.profile_order
     if not isStringArray(po) then
@@ -637,15 +740,13 @@ function MultiUser:createProfile(name)
     end
     local dup
     for _, n in ipairs(po) do
-        if n == name then
-            dup = true
-            break
-        end
+        if n == name then dup = true; break end
     end
-    if not dup then
-        table.insert(po, name)
+    if not dup then table.insert(po, name) end
+    if not self:saveUsers(users_data) then
+        rmdir_r(profile_dir)
+        return false, _("Could not save the profile list.")
     end
-    self:saveUsers(users_data)
     return true
 end
 
@@ -687,29 +788,11 @@ end
 function MultiUser:addToMainMenu(menu_items)
     self:purgeStaleProfileSwitchMenuItems(menu_items)
     self:syncSwitchUserMenuItemOrder()
-
-    menu_items[MULTIUSER_SWITCH_MENU_ID] = {
+    -- MultiUser replaces the legacy preset-based Profiles menu.
+    -- Keep one obvious entry point and avoid a second quick-switch item.
+    menu_items.profiles = {
         sorting_hint = "main",
-        text_func = function()
-            local other = self:getOtherProfileWhenExactlyTwo()
-            if other then
-                return T(_("Switch to %1"), self:getDisplayName(other))
-            end
-            return _("Switch user…")
-        end,
-        enabled_func = function()
-            return #self:getProfileNames() > 1
-        end,
-        callback = function()
-            self:showUserPickerDialogFromMenu()
-        end,
-    }
-
-    menu_items.multiuser = {
-        sorting_hint = "tools",
-        text_func = function()
-            return T(_("Users  [%1]"), self:getDisplayName(self:getCurrentUser()))
-        end,
+        text = _("Profiles"),
         sub_item_table_func = function()
             return self:getSubMenuItems()
         end,
@@ -865,13 +948,27 @@ function MultiUser:showCreateProfileDialog(on_create)
                     if name:match(FORBIDDEN_CHARS) then
                         UIManager:show(IM:new{ text = _("Invalid characters in name."), timeout = 2 }); return
                     end
-                    local ok, err = self:createProfile(name)
-                    if ok then
-                        UIManager:show(IM:new{ text = T(_("Profile \"%1\" created."), name), timeout = 2 })
-                        if on_create then on_create(name) end
-                    else
-                        UIManager:show(IM:new{ text = err, timeout = 3 })
+                    local choice
+                    local function createWithMode(mode)
+                        if choice then UIManager:close(choice) end
+                        local ok, err = self:createProfile(name, mode)
+                        if ok then
+                            UIManager:show(IM:new{ text = T(_("Profile \"%1\" created."), name), timeout = 2 })
+                            if on_create then on_create(name) end
+                        else
+                            UIManager:show(IM:new{ text = err, timeout = 4 })
+                        end
                     end
+                    local ButtonDialog = require("ui/widget/buttondialog")
+                    choice = ButtonDialog:new{
+                        title = T(_("Create profile \"%1\""), name),
+                        buttons = {
+                            {{ text = _("Copy current user's data"), callback = function() createWithMode("clone") end }},
+                            {{ text = _("Start empty"), callback = function() createWithMode("empty") end }},
+                            {{ text = _("Cancel"), callback = function() UIManager:close(choice) end }},
+                        },
+                    }
+                    UIManager:show(choice)
                 end,
             },
         }},
