@@ -1248,7 +1248,7 @@ function MultiUser:_showUserPickerDialogList()
                             UIManager:close(self._user_picker, "flashui")
                             self._user_picker = nil
                         end
-                        self:switchToProfile(pname)
+                        self:requestProfileSwitch(pname)
                     else
                         self:closeUserPickerLayersAndRefreshReader()
                     end
@@ -1334,7 +1334,7 @@ function MultiUser:_showUserPickerDialogGrid()
                             UIManager:close(self._user_picker, "flashui")
                             self._user_picker = nil
                         end
-                        self:switchToProfile(pname)
+                        self:requestProfileSwitch(pname)
                     else
                         self:closeUserPickerLayersAndRefreshReader()
                     end
@@ -1726,7 +1726,7 @@ end
 function MultiUser.apiSwitchToProfile(profile_id)
     local inst = MultiUser.getPluginInstance()
     if inst then
-        inst:switchToProfile(profile_id)
+        inst:requestProfileSwitch(profile_id)
         return true
     end
     logger.warn("MultiUser.apiSwitchToProfile: plugin instance not loaded (enable MultiUser.koplugin)")
