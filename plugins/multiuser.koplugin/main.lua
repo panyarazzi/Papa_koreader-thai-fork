@@ -426,7 +426,7 @@ function MultiUser:showUserPickerDialogFromMenu()
     if n == 2 then
         local other = self:getOtherProfileWhenExactlyTwo()
         if other then
-            self:switchToProfile(other)
+            self:requestProfileSwitch(other)
         end
         return
     end
@@ -695,6 +695,17 @@ function MultiUser:switchToProfile(name)
     return true
 end
 
+function MultiUser:requestProfileSwitch(name)
+    local ok, err = self:switchToProfile(name)
+    if not ok then
+        UIManager:show(require("ui/widget/infomessage"):new{
+            text = tostring(err or _("Could not switch profile.")),
+            timeout = 4,
+        })
+    end
+    return ok
+end
+
 function MultiUser:createProfile(name, mode)
     if type(name) ~= "string" or name == "" or name == "." or name == ".."
         or name:match(FORBIDDEN_CHARS) then
@@ -790,16 +801,66 @@ function MultiUser:createProfile(name, mode)
 end
 
 function MultiUser:renameProfile(old_name, new_name)
-    if old_name ~= "default" then
-        return false, _("Only the default profile can be renamed.")
-    end
-    if self:getCurrentUser() ~= "default" then
-        return false, _("Only the default user can rename the default profile.")
+    if type(new_name) ~= "string" or util.trim(new_name) == "" then
+        return false, _("Name cannot be empty.")
     end
     local users_data = self:loadUsers()
-    users_data.default_alias = new_name
-    self:saveUsers(users_data)
-    return true, true
+    if old_name == "default" then
+        users_data.default_alias = new_name
+        if not self:saveUsers(users_data) then
+            return false, _("Could not save the profile name.")
+        end
+        return true
+    end
+    if old_name == self:getCurrentUser() then
+        return false, _("Switch to another user before renaming this profile.")
+    end
+    if new_name == "default" or new_name:match(FORBIDDEN_CHARS) or new_name == "." or new_name == ".." then
+        return false, _("Invalid profile name.")
+    end
+
+    local users_root = self:getBaseDir() .. "/users"
+    local old_dir = users_root .. "/" .. old_name
+    local new_dir = users_root .. "/" .. new_name
+    if lfs.attributes(old_dir, "mode") ~= "directory" then
+        return false, _("Profile not found.")
+    end
+    if lfs.attributes(new_dir, "mode") ~= nil then
+        return false, _("A profile with this name already exists.")
+    end
+
+    local ok, err = os.rename(old_dir, new_dir)
+    if not ok then return false, err or _("Could not rename profile directory.") end
+
+    local po = users_data.profile_order
+    if isStringArray(po) then
+        for i, value in ipairs(po) do
+            if value == old_name then po[i] = new_name end
+        end
+    end
+    for _, suffix in ipairs({
+        "unlock_avatar_", "mu_fl_",
+    }) do
+        local keys = {}
+        for key, value in pairs(users_data) do
+            if type(key) == "string" and key:sub(1, #suffix) == suffix then
+                if suffix == "unlock_avatar_" and key == suffix .. old_name
+                    or suffix == "mu_fl_" and key:sub(#suffix + 1, #suffix + #old_name) == old_name then
+                    table.insert(keys, key)
+                end
+            end
+        end
+        for _, key in ipairs(keys) do
+            local new_key = suffix .. new_name .. key:sub(#suffix + #old_name + 1)
+            users_data[new_key] = users_data[key]
+            users_data[key] = nil
+        end
+    end
+    if not self:saveUsers(users_data) then
+        os.rename(new_dir, old_dir)
+        return false, _("Could not save the renamed profile.")
+    end
+    return true
 end
 function MultiUser:deleteProfile(name)
     if name == "default" then return false, _("The default profile cannot be deleted.") end
@@ -889,13 +950,13 @@ function MultiUser:getProfileSubMenu(pname, is_current)
         table.insert(items, {
             text = T(_("Switch to \"%1\""), self:getDisplayName(pname)),
             callback = function()
-                self:switchToProfile(pname)
+                self:requestProfileSwitch(pname)
             end,
             separator = true,
         })
     end
 
-    if pname == "default" and self:getCurrentUser() == "default" then
+    if pname == "default" or (pname ~= "default" and not is_current) then
         table.insert(items, {
             text = T(_("Rename \"%1\"…"), self:getDisplayName(pname)),
             keep_menu_open = true,
