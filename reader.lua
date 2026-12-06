@@ -23,16 +23,8 @@ require("setupkoenv")
 
 -- Apply startup user patches and execute startup user scripts
 local userpatch = require("userpatch")
--- Papa_KoReader MultiUser must select the data root before settings are opened.
--- Keep the stock reader bootable if the optional profile bootstrap fails.
-local multiuser_boot_ok, multiuser_boot_err = pcall(dofile, "patches/1-multiuser.lua")
-if not multiuser_boot_ok then
-    MULTIUSER_CURRENT = nil
-    MULTIUSER_BASE_DIR = nil
-    MULTIUSER_USERS_FILE = nil
-    print("MultiUser startup bootstrap failed; continuing with default storage: "
-        .. tostring(multiuser_boot_err))
-end
+-- Diagnostic isolation build: bypass the MultiUser startup bootstrap entirely.
+-- This test uses KOReader's stock DataStorage initialization.
 userpatch.applyPatches(userpatch.early_once)
 userpatch.applyPatches(userpatch.early)
 
