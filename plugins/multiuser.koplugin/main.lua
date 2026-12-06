@@ -214,7 +214,7 @@ local function loadLuaTable(path)
     if not f then return nil end
     local content = f:read("*a")
     f:close()
-    local fn = load("return " .. content)
+    local fn = loadstring("return " .. content, "@" .. path)
     if not fn then return nil end
     local ok, result = pcall(fn)
     return ok and result or nil

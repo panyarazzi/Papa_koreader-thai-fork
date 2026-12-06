@@ -10,7 +10,7 @@ local function loadLuaTable(path)
     if not f then return nil end
     local content = f:read("*a")
     f:close()
-    local fn = load("return " .. content)
+    local fn = loadstring("return " .. content, "@" .. path)
     if not fn then return nil end
     local ok, result = pcall(fn)
     return ok and result or nil
@@ -48,11 +48,12 @@ local function mkdir_p(path)
     return lfs.attributes(path, "mode") == "directory"
 end
 
+local isAndroid, android = pcall(require, "android")
+
 local function getKOReaderBaseDir()
     if os.getenv("KO_HOME") then
         return os.getenv("KO_HOME")
     end
-    local isAndroid, android = pcall(require, "android")
     if isAndroid then
         return android.getExternalStoragePath() .. "/koreader"
     end
