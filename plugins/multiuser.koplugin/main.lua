@@ -217,7 +217,10 @@ local function loadLuaTable(path)
     local fn = loadstring("return " .. content, "@" .. path)
     if not fn then return nil end
     local ok, result = pcall(fn)
-    return ok and result or nil
+    if not ok or type(result) ~= "table" then
+        return nil
+    end
+    return result
 end
 
 local function isStringArray(t)
@@ -656,6 +659,7 @@ function MultiUser:getProfileNames()
 end
 
 function MultiUser:switchToProfile(name)
+    local Device = require("device")
     if name == self:getCurrentUser() then return true end
     local known = false
     for _, profile_name in ipairs(self:getProfileNames()) do
