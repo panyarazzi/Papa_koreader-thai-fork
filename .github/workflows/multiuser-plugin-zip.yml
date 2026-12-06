@@ -1,4 +1,4 @@
-name: MultiUser Plugin ZIP
+name: MultiUser Install Package
 
 on:
   push:
