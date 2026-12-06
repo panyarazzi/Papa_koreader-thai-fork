@@ -106,8 +106,10 @@ if base_dir ~= "." and lfs.attributes(base_dir, "mode") ~= "directory" then
     local created = mkdir_p(base_dir)
     if not created then
         local DS = package.loaded["datastorage"]
-        local ok, data_dir = DS and type(DS.getDataDir) == "function"
-            and pcall(DS.getDataDir, DS) or false, nil
+        local ok, data_dir = false, nil
+        if DS and type(DS.getDataDir) == "function" then
+            ok, data_dir = pcall(DS.getDataDir, DS)
+        end
         if ok and type(data_dir) == "string" and data_dir ~= "" then
             base_dir = data_dir
         else
