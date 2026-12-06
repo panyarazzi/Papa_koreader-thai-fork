@@ -671,7 +671,27 @@ function MultiUser:switchToProfile(name)
     if not self:saveUsers(users_data) then
         return false, _("Could not save the active profile.")
     end
-    UIManager:restartKOReader()
+    if Device:isAndroid() then
+        if not MULTIUSER_RECREATE_ANDROID_ACTIVITY then
+            users_data.current = self:getCurrentUser()
+            self:saveUsers(users_data)
+            return false, _("Android Activity recreation is unavailable.")
+        end
+        local ok, recreated, recreate_err = pcall(MULTIUSER_RECREATE_ANDROID_ACTIVITY)
+        if not ok or not recreated then
+            users_data.current = self:getCurrentUser()
+            self:saveUsers(users_data)
+            return false, tostring(recreate_err or recreated)
+        end
+    else
+        if Device:canRestart() then
+            UIManager:restartKOReader()
+        else
+            users_data.current = self:getCurrentUser()
+            self:saveUsers(users_data)
+            return false, _("This device cannot restart KOReader automatically.")
+        end
+    end
     return true
 end
 
