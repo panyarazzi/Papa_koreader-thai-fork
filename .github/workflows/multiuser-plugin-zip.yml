@@ -68,18 +68,18 @@ jobs:
           cp -a plugins/multiuser.koplugin package/plugins/
           cp patches/1-multiuser.lua package/patches/
           cp docs/multiuser-plugin-zip.md package/README-MultiUser-Plugin.txt
-          cd package
-          zip -qr ../Papa-MultiUser-Plugin.zip plugins patches README-MultiUser-Plugin.txt
-      - name: Validate ZIP contents
+      - name: Validate installable package layout
         run: |
           set -euo pipefail
-          unzip -l Papa-MultiUser-Plugin.zip
-          unzip -t Papa-MultiUser-Plugin.zip
-          test "$(unzip -Z1 Papa-MultiUser-Plugin.zip | grep -c '^plugins/multiuser.koplugin/')" -ge 3
-          unzip -Z1 Papa-MultiUser-Plugin.zip | grep -qx 'patches/1-multiuser.lua'
-      - name: Upload plugin ZIP
+          test -s package/plugins/multiuser.koplugin/main.lua
+          test -s package/plugins/multiuser.koplugin/_meta.lua
+          test -s package/patches/1-multiuser.lua
+          test -s package/README-MultiUser-Plugin.txt
+          test "$(find package/plugins/multiuser.koplugin -maxdepth 1 -type f -name '*.lua' | wc -l)" -eq 2
+          find package -type f -print | sort
+      - name: Upload directly extractable install package
         uses: actions/upload-artifact@v7
         with:
-          name: papa-multiuser-plugin-zip
-          path: Papa-MultiUser-Plugin.zip
+          name: papa-multiuser-install
+          path: package/
           if-no-files-found: error
