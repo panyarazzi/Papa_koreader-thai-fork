@@ -11,10 +11,10 @@ A plugin loaded only after startup cannot redirect DataStorage retroactively. Th
 
 1. Exit KOReader completely.
 2. Back up the existing KOReader data folder.
-3. Extract the ZIP into the KOReader data root, preserving folders. The result must contain:
+3. Download the `papa-multiuser-install` GitHub Actions artifact and extract that downloaded archive **once** directly into the KOReader data root, preserving its folder structure. The artifact itself contains `plugins/`, `patches/`, and the README at its root; there is no second ZIP inside it. The result must contain:
    - `<KOReader data root>/plugins/multiuser.koplugin/main.lua`
    - `<KOReader data root>/patches/1-multiuser.lua`
-4. Start KOReader. The build must use the standard early `userpatch.applyPatches(userpatch.early)` startup sequence. The adapter is loaded from the data folder's `patches` directory.
+4. Start KOReader. The build must use the standard early `userpatch.applyPatches(userpatch.early)` startup sequence. The adapter is loaded from the data folder's `patches` directory. It preserves KOReader's original patch processing at every lifecycle phase and then applies the active profile's own patches.
 5. Open the Profiles menu. Create a new profile, then switch to it. Switching restarts the Android Activity so the next startup initializes DataStorage against the selected profile.
 
 If the app is an F-Droid flavor, KOReader's upstream userpatch loader intentionally disables user patches; this package's startup adapter will not run there. Do not assume this package works on a build that disables user patches.
