@@ -655,15 +655,31 @@ function MultiUser:getProfileNames()
 end
 
 function MultiUser:switchToProfile(name)
+    if name == self:getCurrentUser() then return true end
+    local known = false
+    for _, profile_name in ipairs(self:getProfileNames()) do
+        if profile_name == name then known = true; break end
+    end
+    if not known then return false, _("Profile not found.") end
+
+    -- Flush the active reader/file manager before changing the selected data
+    -- root so the current document's progress and settings stay with its owner.
+    UIManager:flushSettings()
     self:saveCurrentProfileFrontlight()
     local users_data = self:loadUsers()
     users_data.current = name
-    self:saveUsers(users_data)
-    UIManager:flushSettings()
+    if not self:saveUsers(users_data) then
+        return false, _("Could not save the active profile.")
+    end
     UIManager:restartKOReader()
+    return true
 end
 
 function MultiUser:createProfile(name, mode)
+    if type(name) ~= "string" or name == "" or name == "." or name == ".."
+        or name:match(FORBIDDEN_CHARS) then
+        return false, _("Invalid profile name.")
+    end
     mode = mode or "empty"
     if mode ~= "clone" and mode ~= "empty" then
         return false, _("Invalid profile initialization mode.")
@@ -687,6 +703,9 @@ function MultiUser:createProfile(name, mode)
     if not ok then return false, err or _("Could not create temporary profile directory.") end
 
     if mode == "clone" then
+        -- Ensure the currently open book has flushed its latest position before
+        -- copying the active user's sidecar metadata.
+        UIManager:flushSettings()
         local source_dir = DataStorage:getDataDir()
         local copy_dirs = {
             "settings", "docsettings", "hashdocsettings", "history",
