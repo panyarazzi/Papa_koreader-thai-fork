@@ -265,9 +265,11 @@ if userpatch then
     end
 
     userpatch.applyPatches = function(priority)
-        if priority < userpatch.late then
-            orig_applyPatches(priority)
-        end
+        -- Preserve KOReader's normal patch processing for every lifecycle
+        -- phase (early, late, before_exit, and on_exit). The original loader
+        -- continues to use the shared data-root patch directory captured by
+        -- userpatch.lua; profile-specific patches are then applied separately.
+        orig_applyPatches(priority)
         runUserPatches(user_patch_dir, priority)
     end
 end
