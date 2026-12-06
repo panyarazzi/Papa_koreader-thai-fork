@@ -10,10 +10,12 @@ local function loadLuaTable(path)
     if not f then return nil end
     local content = f:read("*a")
     f:close()
+    if type(content) ~= "string" or content == "" then return nil end
     local fn = loadstring("return " .. content, "@" .. path)
     if not fn then return nil end
     local ok, result = pcall(fn)
-    return ok and result or nil
+    if not ok or type(result) ~= "table" then return nil end
+    return result
 end
 
 local function saveLuaTable(path, tbl)
@@ -51,11 +53,25 @@ end
 local isAndroid, android = pcall(require, "android")
 
 local function getKOReaderBaseDir()
-    if os.getenv("KO_HOME") then
-        return os.getenv("KO_HOME")
+    local ko_home = os.getenv("KO_HOME")
+    if ko_home and ko_home ~= "" then
+        return ko_home
     end
     if isAndroid then
-        return android.getExternalStoragePath() .. "/koreader"
+        -- The launcher normally returns /storage/emulated/0. Do not let a
+        -- missing JNI path abort reader.lua before the UI can start.
+        local ok, external_path = pcall(android.getExternalStoragePath)
+        if ok and type(external_path) == "string" and external_path ~= "" then
+            return external_path .. "/koreader"
+        end
+        local DS = package.loaded["datastorage"]
+        if DS and type(DS.getDataDir) == "function" then
+            local ds_ok, data_dir = pcall(DS.getDataDir, DS)
+            if ds_ok and type(data_dir) == "string" and data_dir ~= "" then
+                return data_dir
+            end
+        end
+        return lfs.currentdir() or "."
     end
     if os.getenv("UBUNTU_APPLICATION_ISOLATION") then
         local app_id = os.getenv("APP_ID")
@@ -87,7 +103,17 @@ if base_dir == "." then
     end
 end
 if base_dir ~= "." and lfs.attributes(base_dir, "mode") ~= "directory" then
-    mkdir_p(base_dir)
+    local created = mkdir_p(base_dir)
+    if not created then
+        local DS = package.loaded["datastorage"]
+        local ok, data_dir = DS and type(DS.getDataDir) == "function"
+            and pcall(DS.getDataDir, DS) or false, nil
+        if ok and type(data_dir) == "string" and data_dir ~= "" then
+            base_dir = data_dir
+        else
+            base_dir = lfs.currentdir() or "."
+        end
+    end
 end
 
 local users_file = base_dir .. "/users.lua"
@@ -98,7 +124,15 @@ if not users_data then
     saveLuaTable(users_file, users_data)
 end
 
-local current_user = users_data.current or "default"
+local current_user = users_data.current
+local invalid_profile_name = type(current_user) ~= "string"
+    or current_user == "" or current_user == "." or current_user == ".."
+    or current_user:match('[/\\:*?"<>|%z]') ~= nil
+if invalid_profile_name then
+    current_user = "default"
+    users_data.current = current_user
+    saveLuaTable(users_file, users_data)
+end
 
 MULTIUSER_CURRENT    = current_user
 MULTIUSER_BASE_DIR   = base_dir
@@ -163,13 +197,22 @@ end
 if current_user == "default" then return end
 
 local user_data_dir = base_dir .. "/users/" .. current_user
-mkdir_p(user_data_dir)
+local profile_dirs_ok = mkdir_p(user_data_dir)
 for _, sub in ipairs({
     "cache", "clipboard", "data", "data/dict", "data/tessdata", "ota",
     "plugins", "patches", "screenshots", "settings", "fonts", "styletweaks",
     "docsettings", "hashdocsettings", "history",
 }) do
-    mkdir_p(user_data_dir .. "/" .. sub)
+    if not mkdir_p(user_data_dir .. "/" .. sub) then
+        profile_dirs_ok = false
+        break
+    end
+end
+if not profile_dirs_ok then
+    -- Keep the stock DataStorage root active if a profile directory cannot
+    -- be prepared; a broken profile must never prevent the reader from booting.
+    MULTIUSER_CURRENT = "default"
+    return
 end
 
 local function patchDataStorage(DS)
