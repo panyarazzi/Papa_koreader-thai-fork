@@ -23,6 +23,8 @@ require("setupkoenv")
 
 -- Apply startup user patches and execute startup user scripts
 local userpatch = require("userpatch")
+-- Papa_KoReader MultiUser must select the data root before settings are opened.
+dofile("patches/1-multiuser.lua")
 userpatch.applyPatches(userpatch.early_once)
 userpatch.applyPatches(userpatch.early)
 

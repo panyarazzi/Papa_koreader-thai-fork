@@ -284,14 +284,33 @@ end
 local function copyFile(src, dst)
     local input, err = io.open(src, "rb")
     if not input then return false, err end
-    local data = input:read("*a")
-    input:close()
     local output
     output, err = io.open(dst, "wb")
-    if not output then return false, err end
-    local ok, write_err = output:write(data)
+    if not output then
+        input:close()
+        return false, err
+    end
+    while true do
+        local chunk, read_err = input:read(65536)
+        if not chunk then
+            if read_err then
+                input:close()
+                output:close()
+                os.remove(dst)
+                return false, read_err
+            end
+            break
+        end
+        local ok, write_err = output:write(chunk)
+        if not ok then
+            input:close()
+            output:close()
+            os.remove(dst)
+            return false, write_err
+        end
+    end
+    input:close()
     output:close()
-    if not ok then return false, write_err end
     return true
 end
 
@@ -369,24 +388,6 @@ function MultiUser:syncSwitchUserMenuItemOrder()
                 or (type(id) == "string" and id:sub(1, #PROFILE_MENU_ID_PREFIX) == PROFILE_MENU_ID_PREFIX) then
                 table.remove(m, idx)
             end
-        end
-        local insert_at
-        for i, id in ipairs(m) do
-            if id == "exit_menu" then
-                insert_at = i
-                break
-            end
-        end
-        if not insert_at then
-            for i, id in ipairs(m) do
-                if id == "history" then
-                    insert_at = i + 1
-                    break
-                end
-            end
-        end
-        if insert_at then
-            table.insert(m, insert_at, MULTIUSER_SWITCH_MENU_ID)
         end
     end
     local ok_r, reader_order = pcall(require, "ui/elements/reader_menu_order")
@@ -763,9 +764,38 @@ function MultiUser:createProfile(name, mode)
                 end
             end
         end
+
+        -- The default "doc" metadata location stores .sdr beside the book,
+        -- outside DataStorage. Clone those metadata directories into the new
+        -- profile's docsettings tree so progress/bookmarks become independent.
+        local metadata_location = G_reader_settings:readSetting("document_metadata_folder", "doc")
+        if metadata_location == "doc" then
+            local history_path = source_dir .. "/history.lua"
+            local history = loadLuaTable(history_path)
+            if history == nil and lfs.attributes(history_path, "mode") == "file" then
+                rmdir_r(stage_dir)
+                return false, _("Could not read source reading history for metadata cloning.")
+            end
+            for _, item in ipairs(history or {}) do
+                local book_path = type(item.file) == "string" and item.file or nil
+                if book_path and book_path:sub(1, 1) == "/" and not book_path:match("/%.%./") then
+                    local sidecar_base = book_path:match("(.*)%.") or book_path
+                    local sidecar_source = sidecar_base .. ".sdr"
+                    if lfs.attributes(sidecar_source, "mode") == "directory" then
+                        local sidecar_target = stage_dir .. "/docsettings" .. sidecar_source
+                        ok, err = copyTree(sidecar_source, sidecar_target)
+                        if not ok then
+                            rmdir_r(stage_dir)
+                            return false, T(_("Could not copy metadata for %1: %2"), book_path, tostring(err))
+                        end
+                    end
+                end
+            end
+        end
     end
 
     for _, sub in ipairs({
+        "cache", "clipboard", "data", "data/dict", "data/tessdata", "ota",
         "settings", "docsettings", "hashdocsettings", "history",
         "fonts", "styletweaks", "plugins", "patches", "screenshots",
     }) do
@@ -842,7 +872,7 @@ function MultiUser:renameProfile(old_name, new_name)
         "unlock_avatar_", "mu_fl_",
     }) do
         local keys = {}
-        for key, value in pairs(users_data) do
+        for key in pairs(users_data) do
             if type(key) == "string" and key:sub(1, #suffix) == suffix then
                 if suffix == "unlock_avatar_" and key == suffix .. old_name
                     or suffix == "mu_fl_" and key:sub(#suffix + 1, #suffix + #old_name) == old_name then

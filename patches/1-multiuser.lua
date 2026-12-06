@@ -132,6 +132,11 @@ if isAndroid then
         local clazz = jni[0].GetObjectClass(jni, activity.clazz)
         local method = jni[0].GetMethodID(jni, clazz, "recreate", "()V")
         if method == nil then
+            local exception = jni[0].ExceptionOccurred(jni)
+            if exception ~= nil then
+                jni[0].ExceptionClear(jni)
+                jni[0].DeleteLocalRef(jni, exception)
+            end
             jni[0].DeleteLocalRef(jni, clazz)
             if attached_here then jvm[0].DetachCurrentThread(jvm) end
             return false, "Android Activity.recreate() is unavailable"
@@ -158,8 +163,13 @@ if current_user == "default" then return end
 
 local user_data_dir = base_dir .. "/users/" .. current_user
 mkdir_p(user_data_dir)
-mkdir_p(user_data_dir .. "/plugins")
-mkdir_p(user_data_dir .. "/patches")
+for _, sub in ipairs({
+    "cache", "clipboard", "data", "data/dict", "data/tessdata", "ota",
+    "plugins", "patches", "screenshots", "settings", "fonts", "styletweaks",
+    "docsettings", "hashdocsettings", "history",
+}) do
+    mkdir_p(user_data_dir .. "/" .. sub)
+end
 
 local function patchDataStorage(DS)
     DS.getDataDir = function(self) return user_data_dir end

@@ -19,6 +19,15 @@ local DOCSETTINGS_DIR = DataStorage:getDocSettingsDir()
 local DOCSETTINGS_HASH_DIR = DataStorage:getDocSettingsHashDir()
 local custom_metadata_filename = "custom_metadata.lua"
 
+-- Non-default MultiUser profiles must never read/write sidecars beside shared
+-- EPUB/PDF files. Use only this profile's metadata store.
+if MULTIUSER_CURRENT and MULTIUSER_CURRENT ~= "default" then
+    local preferred = G_reader_settings:readSetting("document_metadata_folder")
+    if preferred ~= "hash" and preferred ~= "dir" then
+        G_reader_settings:saveSetting("document_metadata_folder", "dir")
+    end
+end
+
 function DocSettings.getSidecarStorage(location)
     if location == "dir" then
         return DOCSETTINGS_DIR
@@ -99,7 +108,12 @@ local function buildCandidates(list)
 end
 
 local function getOrderedLocationCandidates()
-    local preferred_location = G_reader_settings:readSetting("document_metadata_folder", "doc")
+    local is_multiuser = MULTIUSER_CURRENT and MULTIUSER_CURRENT ~= "default"
+    local preferred_location = G_reader_settings:readSetting(
+        "document_metadata_folder", is_multiuser and "dir" or "doc")
+    if is_multiuser then
+        return { preferred_location == "hash" and "hash" or "dir" }
+    end
     if preferred_location == "hash" then
         return { "hash", "doc", "dir" }
     end
@@ -118,14 +132,22 @@ end
 function DocSettings:getSidecarDir(doc_path, force_location)
     if doc_path == nil or doc_path == "" then return "" end
     local path = doc_path:match("(.*)%.") or doc_path -- file path without the last suffix
-    local location = force_location or G_reader_settings:readSetting("document_metadata_folder", "doc")
+    local is_multiuser = MULTIUSER_CURRENT and MULTIUSER_CURRENT ~= "default"
+    local location = force_location or G_reader_settings:readSetting(
+        "document_metadata_folder", is_multiuser and "dir" or "doc")
+    if is_multiuser and location == "doc" then
+        location = "dir"
+    end
     if location == "dir" then
         path = DOCSETTINGS_DIR .. path
     elseif location == "hash" then
         local hsh = doc_hash_cache[doc_path]
         if not hsh then
             hsh = util.partialMD5(doc_path)
-            if not hsh then -- fallback to "doc"
+            if not hsh then -- avoid falling back to shared book-folder metadata for MultiUser profiles
+                if is_multiuser then
+                    return DOCSETTINGS_DIR .. path .. ".sdr"
+                end
                 return path .. ".sdr"
             end
             doc_hash_cache[doc_path] = hsh
