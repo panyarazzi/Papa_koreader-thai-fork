@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - work/epub-compat-altbar-sarabun-ui
+      - work/supported-devices-meebook-g7s-rebased
 
 defaults:
   run:
