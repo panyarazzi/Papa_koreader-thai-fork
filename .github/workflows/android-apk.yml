@@ -66,6 +66,14 @@ jobs:
       - name: Fetch thirdparty
         run: make TARGET= fetchthirdparty
 
+      - name: Pin G7S-enabled Android launcher
+        run: |
+          set -euo pipefail
+          launcher_dir="platform/android/luajit-launcher"
+          git -C "${launcher_dir}" fetch origin 533a44871f6537ee158a6db647424fe6d9faa3d5
+          git -C "${launcher_dir}" checkout --detach 533a44871f6537ee158a6db647424fe6d9faa3d5
+          test "$(git -C "${launcher_dir}" rev-parse HEAD)" = "533a44871f6537ee158a6db647424fe6d9faa3d5"
+
       - name: Patch libdatrie Android configure probe
         run: |
           sed -i \
