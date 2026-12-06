@@ -1,28 +1,33 @@
 # Papa_KoReader MultiUser Plugin ZIP
 
-This package contains the existing `multiuser.koplugin` implementation, packaged as a KOReader user plugin.
+This archive contains **both required parts** of the MultiUser feature:
 
-## Important compatibility boundary
+- `plugins/multiuser.koplugin/`: profile-management interface and operations.
+- `patches/1-multiuser.lua`: early startup adapter. It reads the selected profile and redirects KOReader's DataStorage before reader settings are opened, and makes the shared plugin directory visible to profile-specific plugin discovery.
 
-The plugin provides profile management UI and profile operations. **A plugin loaded after KOReader startup cannot, by itself, select a different DataStorage root before `settings.reader.lua`, DocSettings, history, and other storage paths are initialized.** Full per-profile data isolation therefore still requires a small, separately reviewed startup integration in the Papa_KoReader source.
+A plugin loaded only after startup cannot redirect DataStorage retroactively. The startup adapter is therefore required; the ZIP is intentionally a plugin-plus-adapter package, not a plugin-only archive.
 
-This ZIP is not represented as a standalone full MultiUser solution until that startup integration is implemented and tested. Do not use it to switch profiles on a production reading setup yet.
+## Install
 
-## Data safety
+1. Exit KOReader completely.
+2. Back up the existing KOReader data folder.
+3. Extract the ZIP into the KOReader data root, preserving folders. The result must contain:
+   - `<KOReader data root>/plugins/multiuser.koplugin/main.lua`
+   - `<KOReader data root>/patches/1-multiuser.lua`
+4. Start KOReader. The build must use the standard early `userpatch.applyPatches(userpatch.early)` startup sequence. The adapter is loaded from the data folder's `patches` directory.
+5. Open the Profiles menu. Create a new profile, then switch to it. Switching restarts the Android Activity so the next startup initializes DataStorage against the selected profile.
 
-- EPUB/PDF/book files are never copied, moved, renamed, or duplicated by profile creation.
-- Profile cloning is limited to profile-owned settings and reading metadata handled by the plugin.
-- Profile-specific sidecar handling must be verified before enabling non-default profiles.
-- Keep an independent backup of existing KOReader settings before testing.
+If the app is an F-Droid flavor, KOReader's upstream userpatch loader intentionally disables user patches; this package's startup adapter will not run there. Do not assume this package works on a build that disables user patches.
 
-## Package layout
+## Data layout and safety
 
-Extract the archive at the KOReader data root so that the plugin directory is:
+- The default profile continues using the existing KOReader data root.
+- Additional profiles use `<KOReader data root>/users/<profile name>/`.
+- Books remain in their existing shared Books folders. The adapter does not copy, move, rename, or duplicate EPUB/PDF files.
+- Profile cloning copies only profile data managed by the plugin (settings, history, document metadata sidecars, fonts and style tweaks). Sidecar metadata may refer to shared book paths; book files themselves are not copied.
+- The adapter keeps the MultiUser plugin discoverable from the shared data-root plugin folder when a non-default profile is active.
+- Keep a separate backup before testing. Do not delete the old data folder or the ZIP after installation.
 
-`plugins/multiuser.koplugin/`
+## What this package does not claim
 
-KOReader discovers user plugins in its data directory plugin path. If your installation uses a custom `extra_plugin_paths`, install the directory under that configured path instead.
-
-## Current development status
-
-This is a packaging and architecture migration step, not a claim that the current MultiUser runtime is fixed. The next implementation task is to isolate the minimum startup adapter from the old bootstrap and add tests for DataStorage selection before settings are opened.
+A successful ZIP build validates packaging and archive integrity only. It does not prove runtime compatibility on every Android device. In particular, Android Activity recreation and per-profile metadata behavior must be verified on the target device before relying on profile switching for important reading progress.
