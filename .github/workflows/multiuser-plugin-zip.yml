@@ -40,10 +40,14 @@ jobs:
           patch = Path("patches/1-multiuser.lua").read_text()
           reader = Path("reader.lua").read_text()
           switch = plugin.split("function MultiUser:switchToProfile(name)", 1)[1].split("function MultiUser:requestProfileSwitch", 1)[0]
+          apply = patch.split("userpatch.applyPatches = function(priority)", 1)[1].split("\\n    end", 1)[0]
           assert 'local Device = require("device")' in switch
           assert 'type(result) ~= "table"' in plugin
           assert 'package.loaded["datastorage"]' in patch
           assert 'MULTIUSER_RECREATE_ANDROID_ACTIVITY' in patch
+          assert "orig_applyPatches(priority)" in apply
+          assert "if priority < userpatch.late" not in apply
+          assert "runUserPatches(user_patch_dir, priority)" in apply
           assert reader.index("userpatch.applyPatches(userpatch.early)") < reader.index('local DataStorage = require("datastorage")')
           print("MultiUser static integration checks passed")
           PY
