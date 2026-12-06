@@ -10,6 +10,11 @@ on:
       - work/apk24-alt-status-top-offset-10dp
       - feature/multiuser-profiles-apk24
   workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: bash

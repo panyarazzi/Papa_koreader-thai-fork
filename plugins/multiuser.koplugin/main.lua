@@ -765,25 +765,62 @@ function MultiUser:createProfile(name, mode)
             end
         end
 
-        -- The default "doc" metadata location stores .sdr beside the book,
-        -- outside DataStorage. Clone those metadata directories into the new
-        -- profile's docsettings tree so progress/bookmarks become independent.
-        local metadata_location = G_reader_settings:readSetting("document_metadata_folder", "doc")
-        if metadata_location == "doc" then
-            local history_path = source_dir .. "/history.lua"
-            local history = loadLuaTable(history_path)
-            if history == nil and lfs.attributes(history_path, "mode") == "file" then
+        -- Read the same serialized history format as ReadHistory itself.
+        -- (users.lua uses a different plain-table format.)
+        local history_path = source_dir .. "/history.lua"
+        local history = {}
+        if lfs.attributes(history_path, "mode") == "file" then
+            local history_ok, history_data = pcall(dofile, history_path)
+            if not history_ok or type(history_data) ~= "table" then
                 rmdir_r(stage_dir)
                 return false, _("Could not read source reading history for metadata cloning.")
             end
-            for _, item in ipairs(history or {}) do
-                local book_path = type(item.file) == "string" and item.file or nil
-                if book_path and book_path:sub(1, 1) == "/" and not book_path:match("/%.%./") then
-                    local sidecar_base = book_path:match("(.*)%.") or book_path
-                    local sidecar_source = sidecar_base .. ".sdr"
-                    if lfs.attributes(sidecar_source, "mode") == "directory" then
-                        local sidecar_target = stage_dir .. "/docsettings" .. sidecar_source
-                        ok, err = copyTree(sidecar_source, sidecar_target)
+            history = history_data
+        end
+
+        -- A book's metadata may be stored beside the book ("doc"), in the
+        -- profile's docsettings tree ("dir"), or in hashdocsettings ("hash").
+        -- Consolidate each history entry into the new profile's selected
+        -- private location, copying lower-priority fallbacks first and the
+        -- source's preferred location last.
+        local metadata_location = G_reader_settings:readSetting("document_metadata_folder", "doc")
+        local source_order
+        if metadata_location == "hash" then
+            source_order = { "dir", "doc", "hash" }
+        elseif metadata_location == "dir" then
+            source_order = { "hash", "doc", "dir" }
+        else
+            source_order = { "hash", "dir", "doc" }
+        end
+        local target_location = metadata_location == "hash" and "hash" or "dir"
+
+        for _, item in ipairs(history) do
+            local book_path = type(item.file) == "string" and item.file or nil
+            if book_path and book_path:sub(1, 1) == "/" and not book_path:match("/%.%./") then
+                local sidecar_base = book_path:match("(.*)%.") or book_path
+                local hash = util.partialMD5(book_path)
+                local target_sidecar
+                if target_location == "hash" and hash then
+                    target_sidecar = stage_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
+                else
+                    target_sidecar = stage_dir .. "/docsettings" .. sidecar_base .. ".sdr"
+                end
+
+                for _, location in ipairs(source_order) do
+                    local source_sidecar
+                    if location == "doc" then
+                        source_sidecar = sidecar_base .. ".sdr"
+                    elseif location == "dir" then
+                        source_sidecar = source_dir .. "/docsettings" .. sidecar_base .. ".sdr"
+                    elseif location == "hash" and hash then
+                        source_sidecar = source_dir .. "/hashdocsettings/" .. hash:sub(1, 2) .. "/" .. hash .. ".sdr"
+                    end
+
+                    if source_sidecar and lfs.attributes(source_sidecar, "mode") == "directory" then
+                        if lfs.attributes(target_sidecar, "mode") ~= nil then
+                            rmdir_r(target_sidecar)
+                        end
+                        ok, err = copyTree(source_sidecar, target_sidecar)
                         if not ok then
                             rmdir_r(stage_dir)
                             return false, T(_("Could not copy metadata for %1: %2"), book_path, tostring(err))
