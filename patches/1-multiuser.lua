@@ -103,6 +103,57 @@ MULTIUSER_CURRENT    = current_user
 MULTIUSER_BASE_DIR   = base_dir
 MULTIUSER_USERS_FILE = users_file
 
+-- Android declares canRestart=false because KOReader normally exits when its
+-- NativeActivity is closed. Recreate the NativeActivity instead: Android starts
+-- a fresh native-app-glue/Lua session without asking the user to relaunch.
+if isAndroid then
+    MULTIUSER_RECREATE_ANDROID_ACTIVITY = function()
+        local ffi = require("ffi")
+        local activity = android.app.activity
+        if not activity or activity.clazz == nil or activity.vm == nil then
+            return false, "Android Activity/JVM is unavailable"
+        end
+
+        local jvm = activity.vm
+        local env = ffi.new("JNIEnv*[1]")
+        local status = jvm[0].GetEnv(jvm, ffi.cast("void**", env), 0x00010006)
+        local attached_here = false
+        if status == -2 then -- JNI_EDETACHED
+            status = jvm[0].AttachCurrentThread(jvm, env, nil)
+            if status ~= 0 then
+                return false, "Could not attach to the Android JVM"
+            end
+            attached_here = true
+        elseif status ~= 0 then
+            return false, "Could not access the Android JVM"
+        end
+
+        local jni = env[0]
+        local clazz = jni[0].GetObjectClass(jni, activity.clazz)
+        local method = jni[0].GetMethodID(jni, clazz, "recreate", "()V")
+        if method == nil then
+            jni[0].DeleteLocalRef(jni, clazz)
+            if attached_here then jvm[0].DetachCurrentThread(jvm) end
+            return false, "Android Activity.recreate() is unavailable"
+        end
+
+        jni[0].CallVoidMethod(jni, activity.clazz, method)
+        local exception = jni[0].ExceptionOccurred(jni)
+        if exception ~= nil then
+            jni[0].ExceptionDescribe(jni)
+            jni[0].ExceptionClear(jni)
+            jni[0].DeleteLocalRef(jni, exception)
+            jni[0].DeleteLocalRef(jni, clazz)
+            if attached_here then jvm[0].DetachCurrentThread(jvm) end
+            return false, "Android Activity recreation failed"
+        end
+
+        jni[0].DeleteLocalRef(jni, clazz)
+        if attached_here then jvm[0].DetachCurrentThread(jvm) end
+        return true
+    end
+end
+
 if current_user == "default" then return end
 
 local user_data_dir = base_dir .. "/users/" .. current_user
