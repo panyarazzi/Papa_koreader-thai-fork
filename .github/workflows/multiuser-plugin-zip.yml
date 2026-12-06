@@ -1,0 +1,46 @@
+name: MultiUser Plugin ZIP
+
+on:
+  push:
+    branches:
+      - feature/multiuser-plugin-zip
+    paths:
+      - 'plugins/multiuser.koplugin/**'
+      - 'docs/multiuser-plugin-zip.md'
+      - '.github/workflows/multiuser-plugin-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Validate plugin entrypoints
+        run: |
+          set -euo pipefail
+          test -s plugins/multiuser.koplugin/main.lua
+          test -s plugins/multiuser.koplugin/_meta.lua
+          grep -q 'return MultiUser' plugins/multiuser.koplugin/main.lua
+      - name: Assemble installable plugin directory
+        run: |
+          set -euo pipefail
+          mkdir -p package/plugins
+          cp -a plugins/multiuser.koplugin package/plugins/
+          cp docs/multiuser-plugin-zip.md package/README-MultiUser-Plugin.txt
+          cd package
+          zip -qr ../Papa-MultiUser-Plugin.zip plugins README-MultiUser-Plugin.txt
+      - name: Validate ZIP contents
+        run: |
+          set -euo pipefail
+          unzip -l Papa-MultiUser-Plugin.zip
+          unzip -t Papa-MultiUser-Plugin.zip
+      - name: Upload plugin ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: papa-multiuser-plugin-zip
+          path: Papa-MultiUser-Plugin.zip
+          if-no-files-found: error
