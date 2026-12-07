@@ -1,9 +1,8 @@
 # Papa_KoReader MultiUser Plugin ZIP
 
-This archive contains **both required parts** of the MultiUser feature:
+This archive contains the MultiUser plugin and its early startup adapter:
 
 - `plugins/multiuser.koplugin/`: profile-management interface and operations.
-- `plugins/profiles.koplugin/`: inert replacement for KOReader's legacy preset-based Profiles plugin. This is required so the old `New` / `New with current book setting` menu is not left active alongside MultiUser.
 - `patches/1-multiuser.lua`: early startup adapter. It reads the selected profile and redirects KOReader's DataStorage before reader settings are opened, and makes the shared plugin directory visible to profile-specific plugin discovery.
 
 A plugin loaded only after startup cannot redirect DataStorage retroactively. The startup adapter is therefore required; the ZIP is intentionally a plugin-plus-adapter package, not a plugin-only archive.
@@ -14,9 +13,8 @@ A plugin loaded only after startup cannot redirect DataStorage retroactively. Th
 2. Back up the existing KOReader data folder.
 3. Download the `papa-multiuser-install` GitHub Actions artifact and extract that downloaded archive **once** directly into the KOReader data root, preserving its folder structure. The artifact itself contains `plugins/`, `patches/`, and the README at its root; there is no second ZIP inside it. The result must contain:
    - `<KOReader data root>/plugins/multiuser.koplugin/main.lua`
-   - `<KOReader data root>/plugins/profiles.koplugin/main.lua`
    - `<KOReader data root>/patches/1-multiuser.lua`
-4. Start KOReader. The build must use the standard early `userpatch.applyPatches(userpatch.early)` startup sequence. The adapter is loaded from the data folder's `patches` directory. It preserves KOReader's original patch processing at every lifecycle phase and then applies the active profile's own patches. It replaces both the bundled `multiuser` plugin and the legacy `profiles` plugin with the two data-root copies.
+4. Start KOReader. The build must use the standard early `userpatch.applyPatches(userpatch.early)` startup sequence. The adapter is loaded from the data folder's `patches` directory. It preserves KOReader's original patch processing at every lifecycle phase and then applies the active profile's own patches. It replaces the bundled `multiuser` plugin with the data-root copy and filters the legacy `profiles` plugin out of discovery, without loading a second `profiles.koplugin`.
 5. Open the Profiles menu. Create a new profile, then switch to it. Switching restarts the Android Activity so the next startup initializes DataStorage against the selected profile.
 
 If the app is an F-Droid flavor, KOReader's upstream userpatch loader intentionally disables user patches; this package's startup adapter will not run there. Do not assume this package works on a build that disables user patches.
