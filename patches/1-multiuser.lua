@@ -299,8 +299,7 @@ local function mergeSharedPluginsIntoDiscovered(discovered)
 
     -- A plugin with the same name may already have been discovered from
     -- KOReader's bundled plugins/ directory. The shared MultiUser package
-    -- must replace that entry, not be skipped as a duplicate; otherwise the
-    -- legacy built-in Profiles menu remains active on Android.
+    -- must replace that entry, not be skipped as a duplicate.
     for entry in lfs.dir(shared_root) do
         local plugin_root = shared_root .. "/" .. entry
         if lfs.attributes(plugin_root, "mode") == "directory" and entry:sub(-9) == ".koplugin" then
