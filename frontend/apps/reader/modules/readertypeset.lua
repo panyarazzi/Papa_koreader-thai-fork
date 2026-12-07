@@ -36,7 +36,10 @@ function ReaderTypeset:onReadSettings(config)
     if not self.css then
         self.css = self.ui.document.default_css
     end
-    local tweaks_css = self.ui.styletweak:getCssText()
+    self.paragraph_layout_enabled = G_reader_settings:readSetting("copt_paragraph_layout_enabled") == true
+    self.paragraph_indent = G_reader_settings:readSetting("copt_paragraph_indent") or 1.5
+    self.paragraph_spacing = G_reader_settings:readSetting("copt_paragraph_spacing") or 0.5
+    local tweaks_css = self:getCombinedStyleTweaksCss()
     self.ui.document:setStyleSheet(self.css, tweaks_css)
 
     -- default to enable embedded fonts
@@ -349,9 +352,24 @@ This stylesheet is to be used only with FB2 and FB3 documents, which are not cla
     return style_table
 end
 
+-- Merge existing Style tweaks with the optional numeric paragraph layout
+-- override. This does not modify the EPUB or its embedded stylesheet.
+function ReaderTypeset:getCombinedStyleTweaksCss()
+    local tweaks_css = self.ui.styletweak:getCssText() or ""
+    if self.paragraph_layout_enabled then
+        local paragraph_css = string.format([[
+p {
+    text-indent: %.1fem !important;
+    margin-bottom: %.1fem !important;
+}
+]], self.paragraph_indent or 1.5, self.paragraph_spacing or 0.5)
+        return tweaks_css .. "\n" .. paragraph_css
+    end
+    return tweaks_css
+end
+
 function ReaderTypeset:onApplyStyleSheet()
-    local tweaks_css = self.ui.styletweak:getCssText()
-    self.ui.document:setStyleSheet(self.css, tweaks_css)
+    self.ui.document:setStyleSheet(self.css, self:getCombinedStyleTweaksCss())
     self.ui:handleEvent(Event:new("UpdatePos"))
     return true
 end
@@ -359,8 +377,7 @@ end
 function ReaderTypeset:setStyleSheet(new_css)
     if new_css ~= self.css then
         self.css = new_css
-        local tweaks_css = self.ui.styletweak:getCssText()
-        self.ui.document:setStyleSheet(new_css, tweaks_css)
+        self.ui.document:setStyleSheet(new_css, self:getCombinedStyleTweaksCss())
         self.ui:handleEvent(Event:new("UpdatePos"))
     end
 end
@@ -448,10 +465,79 @@ function ReaderTypeset:ensureSanerBlockRenderingFlags(mode)
 end
 
 function ReaderTypeset:addToMainMenu(menu_items)
-    -- insert table to main reader menu
+    -- Keep numeric paragraph controls in the CSS Style menu (not Style tweaks).
+    local style_menu = self:genStyleSheetMenu()
+    local paragraph_menu = {
+        text = _("Paragraph layout"),
+        sub_item_table = {
+            {
+                text_func = function()
+                    return self.paragraph_layout_enabled and _("Custom paragraph layout: On")
+                        or _("Custom paragraph layout: Off")
+                end,
+                checked_func = function()
+                    return self.paragraph_layout_enabled
+                end,
+                callback = function()
+                    self.paragraph_layout_enabled = not self.paragraph_layout_enabled
+                    G_reader_settings:saveSetting("copt_paragraph_layout_enabled", self.paragraph_layout_enabled)
+                    self:onApplyStyleSheet()
+                end,
+            },
+            {
+                text_func = function()
+                    return T(_("First-line indent: %1 em"), self.paragraph_indent or 1.5)
+                end,
+                callback = function()
+                    local SpinWidget = require("ui/widget/spinwidget")
+                    UIManager:show(SpinWidget:new{
+                        value = self.paragraph_indent or 1.5,
+                        value_min = 0,
+                        value_max = 5,
+                        value_step = 0.1,
+                        value_hold_step = 0.5,
+                        precision = "%.1f",
+                        unit = " em",
+                        title_text = _("First-line paragraph indent"),
+                        keep_shown_on_apply = true,
+                        callback = function(spin)
+                            self.paragraph_indent = spin.value
+                            G_reader_settings:saveSetting("copt_paragraph_indent", spin.value)
+                            self:onApplyStyleSheet()
+                        end,
+                    })
+                end,
+            },
+            {
+                text_func = function()
+                    return T(_("Paragraph spacing: %1 em"), self.paragraph_spacing or 0.5)
+                end,
+                callback = function()
+                    local SpinWidget = require("ui/widget/spinwidget")
+                    UIManager:show(SpinWidget:new{
+                        value = self.paragraph_spacing or 0.5,
+                        value_min = 0,
+                        value_max = 5,
+                        value_step = 0.1,
+                        value_hold_step = 0.5,
+                        precision = "%.1f",
+                        unit = " em",
+                        title_text = _("Spacing after paragraphs"),
+                        keep_shown_on_apply = true,
+                        callback = function(spin)
+                            self.paragraph_spacing = spin.value
+                            G_reader_settings:saveSetting("copt_paragraph_spacing", spin.value)
+                            self:onApplyStyleSheet()
+                        end,
+                    })
+                end,
+            },
+        },
+    }
+    table.insert(style_menu, 1, paragraph_menu)
     menu_items.set_render_style = {
         text = self.css_menu_title,
-        sub_item_table = self:genStyleSheetMenu(),
+        sub_item_table = style_menu,
     }
 end
 
