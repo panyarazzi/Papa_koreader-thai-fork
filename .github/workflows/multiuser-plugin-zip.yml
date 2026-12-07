@@ -48,6 +48,12 @@ jobs:
           assert "orig_applyPatches(priority)" in apply
           assert "if priority < userpatch.late" not in apply
           assert "runUserPatches(user_patch_dir, priority)" in apply
+          merge = patch.split("local function mergeSharedPluginsIntoDiscovered(discovered)", 1)[1].split("\nend", 1)[0]
+          assert "local name = entry:sub(1, -10)" in merge
+          assert "if plugin.name == name then" in merge
+          assert "discovered[existing_index] = replacement" in merge
+          assert "table.insert(discovered, replacement)" in merge
+          assert "if not seen[name]" not in merge
           assert reader.index("userpatch.applyPatches(userpatch.early)") < reader.index('local DataStorage = require("datastorage")')
           print("MultiUser static integration checks passed")
           PY
