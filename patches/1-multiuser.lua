@@ -275,45 +275,49 @@ if userpatch then
 end
 
 local function mergeSharedPluginsIntoDiscovered(discovered)
-    local ok_util, util = pcall(require, "util")
-    if not ok_util or not util then
-        return discovered
-    end
     local shared_root = base_dir .. "/plugins"
     if lfs.attributes(shared_root, "mode") ~= "directory" then
         return discovered
-    end
-    local seen = {}
-    for _, e in ipairs(discovered) do
-        if e.name then
-            seen[e.name] = true
-        end
     end
     local G = rawget(_G, "G_reader_settings")
     local plugins_disabled = G and G:readSetting("plugins_disabled")
     if type(plugins_disabled) ~= "table" then
         plugins_disabled = {}
     end
+
+    -- A plugin with the same name may already have been discovered from
+    -- KOReader's bundled plugins/ directory. The shared MultiUser package
+    -- must replace that entry, not be skipped as a duplicate; otherwise the
+    -- legacy built-in Profiles menu remains active on Android.
     for entry in lfs.dir(shared_root) do
         local plugin_root = shared_root .. "/" .. entry
         if lfs.attributes(plugin_root, "mode") == "directory" and entry:sub(-9) == ".koplugin" then
-            local _, name = util.splitFilePathName(plugin_root)
-            if not seen[name] then
-                local mainfile = plugin_root .. "/main.lua"
-                local metafile = plugin_root .. "/_meta.lua"
-                local disabled = false
-                if plugins_disabled[entry:sub(1, -10)] then
-                    mainfile = metafile
-                    disabled = true
+            local name = entry:sub(1, -10)
+            local mainfile = plugin_root .. "/main.lua"
+            local metafile = plugin_root .. "/_meta.lua"
+            local disabled = plugins_disabled[name] == true
+            if disabled then
+                mainfile = metafile
+            end
+
+            local replacement = {
+                main = mainfile,
+                meta = metafile,
+                path = plugin_root,
+                disabled = disabled,
+                name = name,
+            }
+            local existing_index
+            for i, plugin in ipairs(discovered) do
+                if plugin.name == name then
+                    existing_index = i
+                    break
                 end
-                table.insert(discovered, {
-                    main = mainfile,
-                    meta = metafile,
-                    path = plugin_root,
-                    disabled = disabled,
-                    name = name,
-                })
-                seen[name] = true
+            end
+            if existing_index then
+                discovered[existing_index] = replacement
+            else
+                table.insert(discovered, replacement)
             end
         end
     end
