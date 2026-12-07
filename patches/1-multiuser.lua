@@ -182,12 +182,43 @@ if isAndroid then
         jni[0].CallVoidMethod(jni, activity.clazz, method)
         local exception = jni[0].ExceptionOccurred(jni)
         if exception ~= nil then
+            -- Preserve the Java exception details for the profile-switch
+            -- dialog. ExceptionDescribe alone only writes to logcat, which
+            -- is not practical for users to retrieve on e-ink devices.
             jni[0].ExceptionDescribe(jni)
             jni[0].ExceptionClear(jni)
+
+            local exception_detail
+            local detail_ok, detail = pcall(function()
+                local exception_class = jni[0].GetObjectClass(jni, exception)
+                if exception_class == nil then return nil end
+                local to_string = jni[0].GetMethodID(
+                    jni, exception_class, "toString", "()Ljava/lang/String;"
+                )
+                local result
+                if to_string ~= nil then
+                    local message = jni[0].CallObjectMethod(jni, exception, to_string)
+                    if message ~= nil then
+                        local chars = jni[0].GetStringUTFChars(jni, message, nil)
+                        if chars ~= nil then
+                            result = ffi.string(chars)
+                            jni[0].ReleaseStringUTFChars(jni, message, chars)
+                        end
+                        jni[0].DeleteLocalRef(jni, message)
+                    end
+                end
+                jni[0].DeleteLocalRef(jni, exception_class)
+                return result
+            end)
+            if detail_ok and type(detail) == "string" and detail ~= "" then
+                exception_detail = detail
+            end
+
             jni[0].DeleteLocalRef(jni, exception)
             jni[0].DeleteLocalRef(jni, clazz)
             if attached_here then jvm[0].DetachCurrentThread(jvm) end
             return false, "Android Activity recreation failed"
+                .. (exception_detail and (": " .. exception_detail) or "")
         end
 
         jni[0].DeleteLocalRef(jni, clazz)
