@@ -277,6 +277,16 @@ end
 end -- not is_default_user
 
 local function mergeSharedPluginsIntoDiscovered(discovered)
+    -- The legacy bundled Profiles plugin is incompatible with the MultiUser
+    -- menu owner. Do not shadow it with a second profiles.koplugin: loading
+    -- that stub caused startup crashes on the target Android build. Remove
+    -- the bundled entry from discovery and let MultiUser own menu_items.profiles.
+    for i = #discovered, 1, -1 do
+        if discovered[i].name == "profiles" then
+            table.remove(discovered, i)
+        end
+    end
+
     local shared_root = base_dir .. "/plugins"
     if lfs.attributes(shared_root, "mode") ~= "directory" then
         return discovered
