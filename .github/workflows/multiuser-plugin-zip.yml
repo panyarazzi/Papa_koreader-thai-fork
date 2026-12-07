@@ -48,6 +48,11 @@ jobs:
           assert "orig_applyPatches(priority)" in apply
           assert "if priority < userpatch.late" not in apply
           assert "runUserPatches(user_patch_dir, priority)" in apply
+          assert 'local is_default_user = current_user == "default"' in patch
+          assert "if not is_default_user then" in patch
+          assert "if current_user == \"default\" then return end" not in patch
+          assert patch.index("end -- not is_default_user") < patch.index("local function mergeSharedPluginsIntoDiscovered(discovered)")
+          assert patch.index("local is_default_user = current_user == \"default\"") < patch.index("hookPluginLoaderSharedPlugins()")
           merge = patch.split("local function mergeSharedPluginsIntoDiscovered(discovered)", 1)[1].split("\nend", 1)[0]
           assert "local name = entry:sub(1, -10)" in merge
           assert "if plugin.name == name then" in merge
