@@ -196,8 +196,9 @@ if isAndroid then
     end
 end
 
-if current_user == "default" then return end
+local is_default_user = current_user == "default"
 
+if not is_default_user then
 local user_data_dir = base_dir .. "/users/" .. current_user
 local profile_dirs_ok = mkdir_p(user_data_dir)
 for _, sub in ipairs({
@@ -273,6 +274,7 @@ if userpatch then
         runUserPatches(user_patch_dir, priority)
     end
 end
+end -- not is_default_user
 
 local function mergeSharedPluginsIntoDiscovered(discovered)
     local shared_root = base_dir .. "/plugins"
