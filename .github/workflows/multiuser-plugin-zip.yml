@@ -6,6 +6,7 @@ on:
       - feature/multiuser-plugin-zip
     paths:
       - 'plugins/multiuser.koplugin/**'
+      - 'plugins/profiles.koplugin/**'
       - 'patches/1-multiuser.lua'
       - 'docs/multiuser-plugin-zip.md'
       - '.github/workflows/multiuser-plugin-zip.yml'
@@ -27,8 +28,12 @@ jobs:
           set -euo pipefail
           test -s plugins/multiuser.koplugin/main.lua
           test -s plugins/multiuser.koplugin/_meta.lua
+          test -s plugins/profiles.koplugin/main.lua
+          test -s plugins/profiles.koplugin/_meta.lua
           test -s patches/1-multiuser.lua
           grep -q 'return MultiUser' plugins/multiuser.koplugin/main.lua
+          grep -q 'Intentionally disabled' plugins/profiles.koplugin/main.lua
+          grep -q 'menu_items.profiles' plugins/multiuser.koplugin/main.lua
           grep -q 'MULTIUSER_RECREATE_ANDROID_ACTIVITY' patches/1-multiuser.lua
           grep -q 'patches' patches/1-multiuser.lua
           grep -q 'userpatch.applyPatches(userpatch.early)' reader.lua
@@ -37,6 +42,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           plugin = Path("plugins/multiuser.koplugin/main.lua").read_text()
+          legacy_stub = Path("plugins/profiles.koplugin/main.lua").read_text()
           patch = Path("patches/1-multiuser.lua").read_text()
           reader = Path("reader.lua").read_text()
           switch = plugin.split("function MultiUser:switchToProfile(name)", 1)[1].split("function MultiUser:requestProfileSwitch", 1)[0]
@@ -45,6 +51,8 @@ jobs:
           assert 'type(result) ~= "table"' in plugin
           assert 'package.loaded["datastorage"]' in patch
           assert 'MULTIUSER_RECREATE_ANDROID_ACTIVITY' in patch
+          assert 'Intentionally disabled' in legacy_stub
+          assert 'function Profiles:addToMainMenu(menu_items)' in legacy_stub
           assert "orig_applyPatches(priority)" in apply
           assert "if priority < userpatch.late" not in apply
           assert "runUserPatches(user_patch_dir, priority)" in apply
@@ -71,12 +79,15 @@ jobs:
           set -euo pipefail
           luajit -b plugins/multiuser.koplugin/main.lua /tmp/multiuser-plugin.ljbc
           luajit -b plugins/multiuser.koplugin/_meta.lua /tmp/multiuser-meta.ljbc
+          luajit -b plugins/profiles.koplugin/main.lua /tmp/profiles-stub.ljbc
+          luajit -b plugins/profiles.koplugin/_meta.lua /tmp/profiles-meta.ljbc
           luajit -b patches/1-multiuser.lua /tmp/multiuser-startup.ljbc
       - name: Assemble installable package
         run: |
           set -euo pipefail
           mkdir -p package/plugins package/patches
           cp -a plugins/multiuser.koplugin package/plugins/
+          cp -a plugins/profiles.koplugin package/plugins/
           cp patches/1-multiuser.lua package/patches/
           cp docs/multiuser-plugin-zip.md package/README-MultiUser-Plugin.txt
       - name: Validate installable package layout
@@ -84,9 +95,12 @@ jobs:
           set -euo pipefail
           test -s package/plugins/multiuser.koplugin/main.lua
           test -s package/plugins/multiuser.koplugin/_meta.lua
+          test -s package/plugins/profiles.koplugin/main.lua
+          test -s package/plugins/profiles.koplugin/_meta.lua
           test -s package/patches/1-multiuser.lua
           test -s package/README-MultiUser-Plugin.txt
           test "$(find package/plugins/multiuser.koplugin -maxdepth 1 -type f -name '*.lua' | wc -l)" -eq 2
+          test "$(find package/plugins/profiles.koplugin -maxdepth 1 -type f -name '*.lua' | wc -l)" -eq 2
           find package -type f -print | sort
       - name: Upload directly extractable install package
         uses: actions/upload-artifact@v7
