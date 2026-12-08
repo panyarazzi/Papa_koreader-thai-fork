@@ -433,6 +433,14 @@ function ReaderStyleTweak:updateCssText(apply)
             self.nb_enabled_tweaks = self.nb_enabled_tweaks + 1
             table.insert(css_snippets, self.book_style_tweak)
         end
+        -- Optional per-book overrides; omitted completely when disabled.
+        if self.paragraph_layout_enabled then
+            table.insert(css_snippets, string.format(
+                "p { text-indent: %.3gem !important; margin-bottom: %.3gem !important; }",
+                self.first_line_indent_em or 1.0,
+                self.paragraph_spacing_em or 0.0
+            ))
+        end
         self.css_text = table.concat(css_snippets, "\n")
         logger.dbg("made tweak css:\n".. self.css_text .. "[END]")
     else
@@ -453,6 +461,9 @@ function ReaderStyleTweak:onReadSettings(config)
     self.book_style_tweak = config:readSetting("book_style_tweak") -- string or nil
     self.book_style_tweak_enabled = config:readSetting("book_style_tweak_enabled")
     self.book_style_tweak_last_edit_pos = config:readSetting("book_style_tweak_last_edit_pos")
+    self.paragraph_layout_enabled = config:readSetting("paragraph_layout_enabled") or false
+    self.first_line_indent_em = config:readSetting("first_line_indent_em") or 1.0
+    self.paragraph_spacing_em = config:readSetting("paragraph_spacing_em") or 0.0
     self:updateCssText()
 end
 
@@ -468,6 +479,9 @@ function ReaderStyleTweak:onSaveSettings()
     self.ui.doc_settings:saveSetting("book_style_tweak", self.book_style_tweak)
     self.ui.doc_settings:saveSetting("book_style_tweak_enabled", self.book_style_tweak_enabled)
     self.ui.doc_settings:saveSetting("book_style_tweak_last_edit_pos", self.book_style_tweak_last_edit_pos)
+    self.ui.doc_settings:saveSetting("paragraph_layout_enabled", self.paragraph_layout_enabled or false)
+    self.ui.doc_settings:saveSetting("first_line_indent_em", self.first_line_indent_em or 1.0)
+    self.ui.doc_settings:saveSetting("paragraph_spacing_em", self.paragraph_spacing_em or 0.0)
 end
 
 local function dispatcherRegisterStyleTweak(tweak_id, tweak_title)
@@ -505,6 +519,63 @@ You can enable individual tweaks on this book with a tap, or view more details a
         end,
         separator = true,
     })
+
+    -- Per-book paragraph layout controls, disabled by default.
+    local paragraph_menu = {
+        text = _("Paragraph layout"),
+        enabled_func = function() return self.enabled end,
+        sub_item_table = {},
+    }
+    table.insert(paragraph_menu.sub_item_table, {
+        text_func = function()
+            return _("Apply paragraph layout overrides") .. (self.paragraph_layout_enabled and "   ✓" or "")
+        end,
+        checked_func = function() return self.paragraph_layout_enabled end,
+        callback = function(touchmenu_instance)
+            self.paragraph_layout_enabled = not self.paragraph_layout_enabled
+            self:updateCssText(true)
+            if touchmenu_instance then touchmenu_instance:updateItems() end
+        end,
+    })
+    local function editParagraphValue(field, title, default_value)
+        local InputDialog = require("ui/widget/inputdialog")
+        local dialog
+        dialog = InputDialog:new{
+            title = title,
+            input = tostring(self[field] or default_value),
+            input_hint = _("Enter a value from 0 to 5 em"),
+            buttons = {{
+                {
+                    text = _("Cancel"),
+                    callback = function() UIManager:close(dialog) end,
+                },
+                {
+                    text = _("Save"),
+                    is_enter_default = true,
+                    callback = function()
+                        local value = tonumber(dialog:getInputText())
+                        if not value or value < 0 or value > 5 then
+                            UIManager:show(InfoMessage:new{ text = _("Enter a number from 0 to 5 em.") })
+                            return
+                        end
+                        self[field] = value
+                        UIManager:close(dialog)
+                        self:updateCssText(true)
+                    end,
+                },
+            }},
+        }
+        UIManager:show(dialog)
+    end
+    table.insert(paragraph_menu.sub_item_table, {
+        text_func = function() return T(_("First-line indent: %1 em"), tostring(self.first_line_indent_em or 1.0)) end,
+        callback = function() editParagraphValue("first_line_indent_em", _("First-line indent (em)"), 1.0) end,
+    })
+    table.insert(paragraph_menu.sub_item_table, {
+        text_func = function() return T(_("Paragraph spacing: %1 em"), tostring(self.paragraph_spacing_em or 0.0)) end,
+        callback = function() editParagraphValue("paragraph_spacing_em", _("Paragraph spacing (em)"), 0.0) end,
+    })
+    table.insert(self.tweaks_table, paragraph_menu)
 
     -- Single function for use as enabled_func
     local is_enabled = function() return self.enabled end
