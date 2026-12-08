@@ -162,12 +162,24 @@ function ReaderCoptListener:updatePageInfoOverride(pageno)
     -- There are a few cases where we may not be updated on change, at least:
     -- - when changing footer's nb of digits after decimal point
     -- but we will update on next page turn. Let's not bother.
-    pageno = pageno or self.view.footer.pageno
+    pageno = pageno or (self.view.footer and self.view.footer.pageno)
+    -- ReaderCoptListener:onReaderReady() may call onUpdateHeader() before
+    -- ReaderFooter has received its first page number. In that window, keep
+    -- crengine's native page info and wait for the first page/position event.
+    if not pageno then
+        self.document:setPageInfoOverride("")
+        return
+    end
+
     local page_pre = ""
     local page_number = pageno
     local page_sep = " / "
     local page_count = self.ui.document:getPageCount()
     local page_post = ""
+    if not page_count or page_count <= 0 then
+        self.document:setPageInfoOverride("")
+        return
+    end
     local percentage = page_number / page_count
     local percentage_pre = ""
     local percentage_post = ""
