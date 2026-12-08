@@ -176,10 +176,20 @@ function Device:init()
                 -- to-do: keyboard connected, disconnected
             elseif ev.code == C.APP_CMD_CONTENT_RECT_CHANGED
                 or ev.code == C.APP_CMD_WINDOW_RESIZED then
-                -- System bars may appear or disappear without a display
-                -- configuration change. Refresh the framebuffer and UI geometry
-                -- when NativeActivity reports a content/window size change.
-                logger.info("Android content/window geometry changed", ev.code)
+                -- NativeActivity may report the same geometry repeatedly (and
+                -- framebuffer recreation can itself trigger another resize event).
+                -- Avoid reallocating the framebuffer and rebuilding the reader UI
+                -- unless the actual screen dimensions have changed.
+                local width = android.getScreenWidth()
+                local height = android.getScreenHeight()
+                if android.screen.width == width and android.screen.height == height then
+                    logger.dbg("Ignoring Android geometry event with unchanged dimensions",
+                        ev.code, width, height)
+                    return
+                end
+
+                logger.info("Android content/window geometry changed", ev.code,
+                    width, height)
                 this.device.screen:resize()
                 local new_size = this.device.screen:getSize()
                 logger.info("Refreshing screen geometry to", new_size)
