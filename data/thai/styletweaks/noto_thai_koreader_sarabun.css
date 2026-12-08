@@ -1,18 +1,18 @@
 /*
- * Thai Noto hierarchy — reuse the existing "Noto Thai KOReader Sarabun"
- * tweak, but use Noto Sans Thai only for headings and emphasis selectors.
+ * Thai Noto hierarchy — adapted from the existing "Noto Thai KOReader Sarabun".
  *
- * Font-weight mapping requested for Papa_KoReader:
- *   h1-h6       -> Bold (700)
+ * Font mapping:
+ *   ordinary p  -> Google Sarabun (Sarabun)
+ *   h1-h6       -> Noto Sans Thai Bold (700)
  *   p.strong,
- *   p.em        -> Medium (500)
+ *   p.em        -> Noto Sans Thai Medium (500)
  *   strong,
- *   em          -> Regular (400)
+ *   em          -> Noto Sans Thai Regular (400)
  *
- * Do not set a font on body or ordinary p: those continue to use the
- * publisher's Normal CSS. Do not force font-style; in particular, em must
- * retain the italic style supplied by the EPUB. Paragraph layout rules are
- * retained from the previous tweak.
+ * Keep ordinary paragraph text at Google Sarabun size metrics. Do not set
+ * body font-family, so headings and special elements use their explicit
+ * mappings or publisher CSS. Do not force font-style: italic on em; retain
+ * the EPUB's italic request and let the font engine resolve its rendering.
  */
 
 body {
@@ -24,6 +24,7 @@ body {
 }
 
 p {
+    font-family: "Sarabun";
     text-align: justify;
     text-align-last: left;
     word-break: normal;
