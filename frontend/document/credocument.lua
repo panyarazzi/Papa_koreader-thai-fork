@@ -32,7 +32,7 @@ local CreDocument = Document:extend{
     default_font = "Noto Serif",
     monospace_font = "Droid Sans Mono",
     -- Keep the CRengine Alt Status Bar consistent with the app UI font.
-    header_font = "Sarabun",
+    header_font = "Noto Sans",
 
     prop_to_cre_prop = { -- see cre lvtinydom.h
         title        = "doc.title",
@@ -309,6 +309,10 @@ function CreDocument:setupDefaultView()
 
     -- adjust font sizes according to dpi set in canvas context
     self._document:adjustFontSizes(CanvasContext:getDPI())
+
+    -- Preserve the verified 10 dp offset for the complete CRengine Alt Status bar.
+    self._document:setIntProperty("crengine.page.header.top.offset",
+        math.floor(10 * CanvasContext:getDPI() / 160 + 0.5))
 
     -- set top status bar font size
     if G_reader_settings:has("cre_header_status_font_size") then
