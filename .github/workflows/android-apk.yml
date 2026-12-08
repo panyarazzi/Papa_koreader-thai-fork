@@ -10,6 +10,7 @@ on:
       - work/epub-compat-altbar-sarabun-ui
       - work/apk53-latest-thai-paragraph-controls
       - work/apk54-upstream-thai-merge
+      - work/apk54-indent-paragraph-spacing
 
 defaults:
   run:
