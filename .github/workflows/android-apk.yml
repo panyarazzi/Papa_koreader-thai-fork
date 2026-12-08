@@ -1,11 +1,15 @@
 name: android-apk
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
     branches:
       - work/epub-compat-altbar-sarabun-ui
       - work/apk53-latest-thai-paragraph-controls
+      - work/apk54-upstream-thai-merge
 
 defaults:
   run:
@@ -22,6 +26,38 @@ jobs:
           fetch-depth: 0
           filter: tree:0
           show-progress: false
+
+      - name: Merge latest KOReader Thai main and retain Papa customizations
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add koreader-thai-upstream https://github.com/0xstillb/koreader-thai.git
+          git fetch --no-tags koreader-thai-upstream 2a2e4f9aa4c26ed4117b0b1b7585d5432965ac2b
+          set +e
+          git merge --no-commit --no-ff -X theirs FETCH_HEAD
+          merge_status=$?
+          set -e
+          if [ "$merge_status" -ne 0 ]; then
+            if git diff --name-only --diff-filter=U | grep -Fxq base; then
+              git checkout --theirs -- base
+              git add base
+            fi
+          fi
+          conflicts="$(git diff --name-only --diff-filter=U)"
+          if [ "$merge_status" -ne 0 ] && [ -z "$conflicts" ]; then
+            echo "Upstream merge failed without a resolvable conflict."
+            exit 1
+          fi
+          if [ -n "$conflicts" ]; then
+            printf 'Unresolved merge conflicts:\n%s\n' "$conflicts"
+            exit 1
+          fi
+          git checkout HEAD -- .github/workflows/android-apk.yml
+          python3 scripts/papa_apply_upstream_overrides.py
+          git add -A
+          git commit -m "Merge KOReader Thai main 2a2e4f9 with Papa customizations [skip ci]"
+          git log -1 --oneline
 
       - name: Set up Java 17 for Android Gradle
         uses: actions/setup-java@v4
@@ -67,17 +103,22 @@ jobs:
       - name: Fetch thirdparty
         run: make TARGET= fetchthirdparty
 
-      - name: Patch libdatrie Android configure probe
+      - name: Test Thai fiction word breaks
+        working-directory: base/thirdparty/kpvcrlib/crengine
         run: |
-          sed -i \
-            's/ac_cv_func_iconv_open=yes/ac_cv_func_iconv_open=yes datrie_cv_langinfo_codeset=yes/' \
-            base/thirdparty/libdatrie/CMakeLists.txt
+          set -euo pipefail
+          tester="$RUNNER_TEMP/thaiwordbreak-test"
+          g++ -std=c++17 -O2 -I crengine/src tests/thaiwordbreak/test_thaiwordbreak.cpp -o "$tester"
+          results="$("$tester" cr3gui/data/wordbreak/th_words.txt cr3gui/data/wordbreak/th_weak_words.txt \
+            tests/thaiwordbreak/fiction_sentences.txt cr3gui/data/wordbreak/th_fiction_words.txt)"
+          printf '%s\n' "$results"
+          grep -Fxq 'breaks: good=21 BAD=0 not found=0' <<< "$results"
 
       - name: Apply CRengine Alt Status top offset
         run: |
           set -euo pipefail
           crengine_dir="base/thirdparty/kpvcrlib/crengine"
-          test -f "\${crengine_dir}/crengine/src/lvdocview.cpp"
+          test -f "$crengine_dir/crengine/src/lvdocview.cpp"
           git -C "\${crengine_dir}" apply --check "$GITHUB_WORKSPACE/patches/crengine-alt-status-top-offset.patch"
           git -C "\${crengine_dir}" apply "$GITHUB_WORKSPACE/patches/crengine-alt-status-top-offset.patch"
 
@@ -133,6 +174,9 @@ jobs:
 
       - name: List APKs
         run: ls -lh koreader-thai-android-arm64.apk
+
+      - name: Push verified upstream merge to feature branch
+        run: git push origin HEAD:refs/heads/$GITHUB_REF_NAME
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
