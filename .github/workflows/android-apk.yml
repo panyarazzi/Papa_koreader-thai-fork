@@ -1,8 +1,7 @@
 name: android-apk
 
 permissions:
-  contents: write
-  workflows: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -174,9 +173,6 @@ jobs:
 
       - name: List APKs
         run: ls -lh koreader-thai-android-arm64.apk
-
-      - name: Push verified upstream merge to feature branch
-        run: git push origin HEAD:refs/heads/$GITHUB_REF_NAME
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
