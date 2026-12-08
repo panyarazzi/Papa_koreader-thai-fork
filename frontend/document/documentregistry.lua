@@ -236,14 +236,24 @@ function DocumentRegistry:openDocument(file, provider)
         provider = provider or self:getProvider(file)
 
         if provider ~= nil then
-            local ok, doc = pcall(provider.new, provider, {file = file})
-            if ok then
+            logger.info("DocumentRegistry: creating document", tostring(provider.provider), file)
+            -- Keep the original failure context: pcall() only reports the error
+            -- value, which hides the Lua call stack and the failing init stage.
+            local ok, doc = xpcall(function()
+                return provider.new(provider, {file = file})
+            end, function(err)
+                return debug.traceback(tostring(err), 2)
+            end)
+            if ok and doc ~= nil then
                 self.registry[file] = {
                     doc = doc,
                     refs = 1,
                 }
+                logger.info("DocumentRegistry: provider created document", tostring(provider.provider), file)
+            elseif ok then
+                logger.err("DocumentRegistry: provider returned nil document", tostring(provider.provider), file)
             else
-                logger.warn("cannot open document", file, doc)
+                logger.err("DocumentRegistry: provider.new failed", tostring(provider.provider), file, doc)
             end
         end
     else
