@@ -24,7 +24,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          filter: tree:0
           show-progress: false
 
       - name: Merge latest KOReader Thai main and retain Papa customizations
