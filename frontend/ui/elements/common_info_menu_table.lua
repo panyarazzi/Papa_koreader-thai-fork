@@ -6,6 +6,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
+local BuildInfo = require("build_info")
 local dbg = require("dbg")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
@@ -78,8 +79,6 @@ common_info.report_bug = {
                 {
                     text = G_reader_settings:isTrue("debug_verbose") and _("Disable verbose logging") or _("Enable verbose logging"),
                     callback = function()
-                        -- Flip verbose logging on dismissal
-                        -- Unlike in the dev options, we flip everything at once.
                         if G_reader_settings:isTrue("debug_verbose") then
                             dbg:setVerbose(false)
                             dbg:turnOff()
@@ -94,8 +93,6 @@ common_info.report_bug = {
                             Notification:notify(_("Verbose logging enabled"), Notification.SOURCE_ALWAYS_SHOW)
                         end
                         touchmenu_instance:updateItems()
-                        -- Also unlike the dev options, explicitly ask for a restart,
-                        -- to make sure framebuffer pulls in a logger.dbg ref that doesn't point to noop on init ;).
                         UIManager:askForRestart()
                     end,
                 }
@@ -116,8 +113,16 @@ common_info.about = {
     text = _("About"),
     keep_menu_open = true,
     callback = function()
+        local build_label = BuildInfo.label or "papa_koreader-thai (local build)"
+        local build_notes = BuildInfo.notes or "No build notes available."
+        local run_id = BuildInfo.run_id and BuildInfo.run_id ~= "" and ("\nWorkflow run ID: " .. BuildInfo.run_id) or ""
         UIManager:show(InfoMessage:new{
-            text = T(_("KOReader %1\n\nA document viewer for E Ink devices.\n\nLicensed under Affero GPL v3. All dependencies are free software.\n\nhttp://koreader.rocks"), BD.ltr(Version:getCurrentRevision())),
+            text = "Papa_KOReader Thai\n" ..
+                "Build: " .. build_label .. "\n" ..
+                "KOReader: " .. BD.ltr(Version:getCurrentRevision() or "unknown") .. run_id ..
+                "\n\nChanges in this build\n" .. build_notes ..
+                "\n\nA document viewer for E Ink devices.\n\n" ..
+                "Licensed under Affero GPL v3. All dependencies are free software.\n\nhttp://koreader.rocks",
             icon = "koreader",
         })
     end
