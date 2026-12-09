@@ -133,7 +133,7 @@ body p, body p[class], body p[id] {
 }
 ]], self.paragraph_indent, self.paragraph_spacing)
         if tweaks_css and tweaks_css ~= "" then
-            tweaks_css = tweaks_css .. "\\n" .. paragraph_css
+            tweaks_css = tweaks_css .. "\n" .. paragraph_css
         else
             tweaks_css = paragraph_css
         end
