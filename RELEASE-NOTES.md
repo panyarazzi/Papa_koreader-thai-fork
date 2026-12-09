@@ -9,6 +9,7 @@
 - Reapplies the paragraph CSS after existing Style Tweaks CSS and when the stylesheet changes.
 - Guards the Alt Status Bar during the brief interval before the first page number is available.
 - Sends reader-open coroutine tracebacks to Android logcat, rather than relying on stderr alone.
+- Restores the modal “Opening book…” dialog, showing the selected filename and loading percentage before the reader page appears.
 - The feature is disabled by default.
 - Does not copy, move, or modify EPUB files or reading-progress data.
 
