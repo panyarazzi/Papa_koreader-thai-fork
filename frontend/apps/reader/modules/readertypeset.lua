@@ -125,7 +125,7 @@ function ReaderTypeset:getStyleTweaksCss()
     if self.paragraph_layout_enabled then
         local paragraph_css = string.format([[
 /* PapaKoReader user-controlled paragraph layout */
-body p, body p[class], body p[id] {
+body p, body p[class], body p[id], body p:first-child {
     text-indent: %.2fem !important;
     margin-top: 0 !important;
     margin-bottom: %.2fem !important;
@@ -167,7 +167,7 @@ function ReaderTypeset:showParagraphValueDialog(setting, title, description, cur
                     text = _("Apply"),
                     is_enter_default = true,
                     callback = function()
-                        local value = tonumber(dialog:getInputValue())
+                        local value = dialog:getInputValue()
                         if value == nil or value < 0 or value > 5 then
                             Notification:notify(_("Enter a number from 0 to 5."))
                             return
