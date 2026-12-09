@@ -1,4 +1,5 @@
-name: android-apk
+name: KoReader-Thai-PapaKoReader | Rev.002 | Indent / Paragraph
+run-name: KoReader-Thai-PapaKoReader_Rev.002#${{ github.run_number }}
 
 on:
   push:
@@ -8,7 +9,9 @@ on:
       - work/apk18-apk14-two-fixes
       - work/apk19-alt-status-top-offset
       - work/apk24-alt-status-top-offset-10dp
+      - KoReader-Thai-PapaKoReader_Rev.002
   workflow_dispatch:
+
 defaults:
   run:
     shell: bash
@@ -16,6 +19,8 @@ defaults:
 jobs:
   android-arm64:
     runs-on: ubuntu-latest
+    env:
+      BUNDLE_BASENAME: KoReader-Thai-PapaKoReader_Rev.002#${{ github.run_number }}
 
     steps:
       - name: Checkout
@@ -55,7 +60,35 @@ jobs:
             unzip \
             wget
 
-      - name: Fetch thirdparty
+      - name: Stamp build identity
+        run: |
+          cat > frontend/build_identity.lua <<LUA
+          -- Generated for this GitHub Actions APK build.
+          return {
+              project = "KoReader-Thai-PapaKoReader",
+              revision = "Rev.002",
+              run_number = "${GITHUB_RUN_NUMBER}",
+              workstream = "Indent / Paragraph",
+              branch = "${GITHUB_REF_NAME}",
+              base_commit = "de8ecb0bfa5418e6154fea48c8ad47d736cdbc01",
+              changeset_commit = "${GITHUB_SHA}",
+              source_reference = "Paragraph controls prototype: papa_koreader-thai_fork@1ddcab35f569d66f87a94abcf90dca92946fb0a6",
+              features = {
+                  "Per-book paragraph layout enable/disable.",
+                  "Adjustable first-line paragraph indentation in em units.",
+                  "Adjustable paragraph spacing in em units.",
+                  "Paragraph overrides are appended after existing Style Tweaks CSS.",
+                  "Paragraph layout settings are reapplied when the stylesheet changes.",
+              },
+              release_notes = {
+                  "Adds paragraph indentation and paragraph spacing controls to the Style menu.",
+                  "Settings are saved per book and default to disabled.",
+                  "No EPUB files or reading data are modified.",
+              },
+          }
+          LUA
+
+      - name: Fetch thirdparty submodules
         run: make TARGET= fetchthirdparty
 
       - name: Patch libdatrie Android configure probe
@@ -77,7 +110,7 @@ jobs:
           unset ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_ROOT
           ./kodev release android-arm64
 
-      - name: Sign APK
+      - name: Sign and name APK
         run: |
           set -euo pipefail
           build_tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
@@ -107,15 +140,23 @@ jobs:
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
-            --out koreader-thai-android-arm64.apk \
+            --out "${BUNDLE_BASENAME}.apk" \
             "${RUNNER_TEMP}/koreader-thai-aligned.apk"
-          "${build_tools}/apksigner" verify --verbose --print-certs koreader-thai-android-arm64.apk
+          "${build_tools}/apksigner" verify --verbose --print-certs "${BUNDLE_BASENAME}.apk"
 
-      - name: List APKs
-        run: ls -lh koreader-thai-android-arm64.apk
+      - name: Create named ZIP bundle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "${BUNDLE_BASENAME}.apk" dist/
+          cp BUILD-IDENTITY.md RELEASE-NOTES.md dist/
+          (cd dist && zip -9 "${BUNDLE_BASENAME}.zip" "${BUNDLE_BASENAME}.apk" BUILD-IDENTITY.md RELEASE-NOTES.md)
+          ls -lh "dist/${BUNDLE_BASENAME}.zip" "dist/${BUNDLE_BASENAME}.apk"
 
-      - name: Upload APK
+      - name: Upload APK and ZIP bundle
         uses: actions/upload-artifact@v7
         with:
-          name: koreader-thai-android-arm64-apk
-          path: koreader-thai-android-arm64.apk
+          name: ${{ env.BUNDLE_BASENAME }}
+          path: |
+            dist/${{ env.BUNDLE_BASENAME }}.zip
+            dist/${{ env.BUNDLE_BASENAME }}.apk
