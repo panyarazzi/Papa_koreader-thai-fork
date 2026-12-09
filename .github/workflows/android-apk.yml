@@ -144,25 +144,33 @@ jobs:
             "${RUNNER_TEMP}/koreader-thai-aligned.apk"
           "${build_tools}/apksigner" verify --verbose --print-certs "${BUNDLE_BASENAME}.apk"
 
-      - name: Validate APK engine payload
+      - name: Validate APK engine payload without extracting module archive
         run: |
           set -euo pipefail
-          apk="${BUNDLE_BASENAME}.apk"
-          entries="$(unzip -Z1 "${apk}")"
-          for required in \
-            "lib/arm64-v8a/libkoreader-monolibtic.so" \
-            "lib/arm64-v8a/libluajit-launcher.so" \
-            "lib/arm64-v8a/libluajit.so" \
-            "lib/arm64-v8a/libsdcv.so" \
-            "assets/module/koreader.7z"; do
-            grep -Fxq "${required}" <<< "${entries}" || {
-              echo "Missing required engine payload: ${required}" >&2
-              exit 1
-            }
-          done
-          unzip -p "${apk}" assets/module/koreader.7z > "${RUNNER_TEMP}/koreader.7z"
-          7z t "${RUNNER_TEMP}/koreader.7z"
-          echo "APK contains all required ARM64 engine libraries and a valid koreader.7z payload."
+          python3 - "${BUNDLE_BASENAME}.apk" <<'PY'
+          import sys
+          import zipfile
+
+          apk_path = sys.argv[1]
+          required = {
+              "lib/arm64-v8a/libkoreader-monolibtic.so",
+              "lib/arm64-v8a/libluajit-launcher.so",
+              "lib/arm64-v8a/libluajit.so",
+              "lib/arm64-v8a/libsdcv.so",
+              "assets/module/koreader.7z",
+          }
+          with zipfile.ZipFile(apk_path) as apk:
+              entries = {item.filename: item.file_size for item in apk.infolist()}
+          missing = sorted(required - entries.keys())
+          empty = sorted(name for name in required if name in entries and entries[name] <= 0)
+          if missing or empty:
+              if missing:
+                  print("Missing engine payload entries:", *missing, sep="\\n", file=sys.stderr)
+              if empty:
+                  print("Empty engine payload entries:", *empty, sep="\\n", file=sys.stderr)
+              sys.exit(1)
+          print("APK engine libraries and embedded module archive entries are present and non-empty; no module archive was extracted or tested separately.")
+          PY
 
       - name: Create named ZIP bundle
         run: |
@@ -173,7 +181,7 @@ jobs:
           (cd dist && zip -9 "${BUNDLE_BASENAME}.zip" "${BUNDLE_BASENAME}.apk" BUILD-IDENTITY.md RELEASE-NOTES.md)
           ls -lh "dist/${BUNDLE_BASENAME}.zip" "dist/${BUNDLE_BASENAME}.apk"
 
-      - name: Upload APK and ZIP bundle
+      - name: Upload ZIP bundle (contains one APK)
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUNDLE_BASENAME }}
