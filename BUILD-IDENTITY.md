@@ -19,6 +19,8 @@
 - Adjustable paragraph spacing (0–5 em).
 - Custom paragraph CSS is appended after existing Style Tweaks CSS.
 - Paragraph settings are reapplied when the stylesheet changes.
+- Guards the Alt Status Bar until the first page number is available, preventing an early nil page-number calculation.
+- Logs reader-open coroutine tracebacks to Android logcat as well as stderr.
 - Settings default to disabled and are saved per book.
 
 ### Artifact naming
@@ -32,7 +34,7 @@ RUN is replaced with the GitHub Actions workflow run number.
 
 ### Release notes
 
-Rev.002 adds per-book paragraph layout controls to the Style menu. The reader can enable the custom layout and set first-line indentation and paragraph spacing in em units. The feature is off by default. Existing EPUB content and reading data are not modified.
+Rev.002 adds per-book paragraph layout controls to the Style menu. The reader can enable the custom layout and set first-line indentation and paragraph spacing in em units. The feature is off by default. It also guards an early Alt Status Bar page-number race and records reader-open coroutine failures in Android logcat. Existing EPUB content and reading data are not modified.
 
 ### Test status
 
