@@ -144,6 +144,26 @@ jobs:
             "${RUNNER_TEMP}/koreader-thai-aligned.apk"
           "${build_tools}/apksigner" verify --verbose --print-certs "${BUNDLE_BASENAME}.apk"
 
+      - name: Validate APK engine payload
+        run: |
+          set -euo pipefail
+          apk="${BUNDLE_BASENAME}.apk"
+          entries="$(unzip -Z1 "${apk}")"
+          for required in \
+            "lib/arm64-v8a/libkoreader-monolibtic.so" \
+            "lib/arm64-v8a/libluajit-launcher.so" \
+            "lib/arm64-v8a/libluajit.so" \
+            "lib/arm64-v8a/libsdcv.so" \
+            "assets/module/koreader.7z"; do
+            grep -Fxq "${required}" <<< "${entries}" || {
+              echo "Missing required engine payload: ${required}" >&2
+              exit 1
+            }
+          done
+          unzip -p "${apk}" assets/module/koreader.7z > "${RUNNER_TEMP}/koreader.7z"
+          7z t "${RUNNER_TEMP}/koreader.7z"
+          echo "APK contains all required ARM64 engine libraries and a valid koreader.7z payload."
+
       - name: Create named ZIP bundle
         run: |
           set -euo pipefail
@@ -157,6 +177,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BUNDLE_BASENAME }}
-          path: |
-            dist/${{ env.BUNDLE_BASENAME }}.zip
-            dist/${{ env.BUNDLE_BASENAME }}.apk
+          path: dist/${{ env.BUNDLE_BASENAME }}.zip
