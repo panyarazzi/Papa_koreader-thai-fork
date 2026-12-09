@@ -79,10 +79,14 @@ jobs:
                   "Adjustable paragraph spacing in em units.",
                   "Paragraph overrides are appended after existing Style Tweaks CSS.",
                   "Paragraph layout settings are reapplied when the stylesheet changes.",
+                  "Guard Alt Status Bar until the first page number is available.",
+                  "Log reader-open coroutine failures to Android logcat for diagnosis.",
               },
               release_notes = {
                   "Adds paragraph indentation and paragraph spacing controls to the Style menu.",
                   "Settings are saved per book and default to disabled.",
+                  "Prevents an early Alt Status Bar page-number race from aborting document opening.",
+                  "Logs reader-open coroutine tracebacks to Android logcat.",
                   "No EPUB files or reading data are modified.",
               },
           }
