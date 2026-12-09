@@ -37,7 +37,6 @@ function ReaderTypeset:onReadSettings(config)
     if not self.css then
         self.css = self.ui.document.default_css
     end
-    local tweaks_css = self.ui.styletweak:getCssText()
     self.paragraph_layout_enabled = config:readSetting("paragraph_layout_enabled") == true
     self.paragraph_indent = tonumber(config:readSetting("paragraph_indent")) or 1.5
     self.paragraph_spacing = tonumber(config:readSetting("paragraph_spacing")) or 0.5
