@@ -1,0 +1,24 @@
+-- Build identity for the PapaKoReader Rev.002 branch.
+-- Android release workflows replace this file with run-specific values.
+return {
+    project = "KoReader-Thai-PapaKoReader",
+    revision = "Rev.002",
+    run_number = "not built",
+    workstream = "Indent / Paragraph",
+    branch = "KoReader-Thai-PapaKoReader_Rev.002",
+    base_commit = "de8ecb0bfa5418e6154fea48c8ad47d736cdbc01",
+    changeset_commit = "55d8f8639e5fe396d2dcffbe628fdd82eeade732",
+    source_reference = "Paragraph controls prototype from papa_koreader-thai_fork, commit 1ddcab35f569d66f87a94abcf90dca92946fb0a6",
+    features = {
+        "Per-book paragraph layout enable/disable.",
+        "Adjustable first-line paragraph indentation in em units.",
+        "Adjustable paragraph spacing in em units.",
+        "Paragraph overrides are appended after existing Style Tweaks CSS.",
+        "Paragraph layout settings are reapplied when the stylesheet changes.",
+    },
+    release_notes = {
+        "Adds paragraph indentation and paragraph spacing controls to the Style menu.",
+        "Settings are saved per book and default to disabled.",
+        "No EPUB files or reading data are modified.",
+    },
+}
