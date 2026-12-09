@@ -718,8 +718,13 @@ function ReaderUI:showReaderCoroutine(file, provider, seamless)
         end)
         local ok, err = coroutine.resume(co)
         if err ~= nil or ok == false then
+            local traceback = debug.traceback(co, err, 1)
+            -- Keep coroutine failures visible in Android logcat as well as stderr.
+            -- The generic "No reader engine" message can also be triggered by
+            -- errors raised after the document engine has loaded and rendered.
+            logger.err("doShowReader coroutine crashed:", traceback)
             io.stderr:write('[!] doShowReader coroutine crashed:\n')
-            io.stderr:write(debug.traceback(co, err, 1))
+            io.stderr:write(traceback)
             -- Restore input if we crashed before ReaderUI has restored it
             Device:setIgnoreInput(false)
             Input:inhibitInputUntil(0.2)
