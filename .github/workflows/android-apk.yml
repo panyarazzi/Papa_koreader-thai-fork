@@ -26,6 +26,16 @@ jobs:
           filter: tree:0
           show-progress: false
 
+      - name: Embed build identity and notes
+        run: |
+          set -euo pipefail
+          test -f frontend/build_info.lua
+          sed -i "s/BUILD_RUN_NUMBER/${GITHUB_RUN_NUMBER}/g" frontend/build_info.lua
+          sed -i "s/BUILD_RUN_ID/${GITHUB_RUN_ID}/g" frontend/build_info.lua
+          grep -q "papa_koreader-thai-#${GITHUB_RUN_NUMBER}" frontend/build_info.lua
+          echo "Embedded build label: papa_koreader-thai-#${GITHUB_RUN_NUMBER}"
+          echo "Embedded workflow run ID: ${GITHUB_RUN_ID}"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
