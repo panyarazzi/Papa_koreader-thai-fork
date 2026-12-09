@@ -36,8 +36,7 @@ function ReaderTypeset:onReadSettings(config)
     if not self.css then
         self.css = self.ui.document.default_css
     end
-    local tweaks_css = self.ui.styletweak:getCssText()
-    self.ui.document:setStyleSheet(self.css, tweaks_css)
+    self.ui.document:setStyleSheet(self.css, self:getStyleTweaksCss())
 
     -- default to enable embedded fonts
     self.ui.document:setEmbeddedFonts(self.configurable.embedded_fonts)
@@ -111,6 +110,44 @@ end
 function ReaderTypeset:onSaveSettings()
     self.ui.doc_settings:saveSetting("css", self.css)
 end
+
+function ReaderTypeset:getStyleTweaksCss()
+    local tweaks_css = self.ui.styletweak:getCssText()
+    local indent = tonumber(self.configurable.paragraph_indent) or 1.5
+    local indent_css = string.format([[
+/* User-controlled first-line paragraph indentation */
+body p, body p[class], body p[id] {
+    text-indent: %.2fem !important;
+}
+]], indent)
+    if tweaks_css and tweaks_css ~= "" then
+        return tweaks_css .. "\n" .. indent_css
+    end
+    return indent_css
+end
+
+function ReaderTypeset:applyParagraphIndent()
+    self.ui.document:setStyleSheet(self.css, self:getStyleTweaksCss())
+    self.ui:handleEvent(Event:new("UpdatePos"))
+    return true
+end
+
+function ReaderTypeset:onChangeParagraphIndent(delta)
+    local current = tonumber(self.configurable.paragraph_indent) or 1.5
+    self:onSetParagraphIndent(current + (tonumber(delta) or 0))
+    return true
+end
+
+function ReaderTypeset:onSetParagraphIndent(value)
+    value = tonumber(value) or 1.5
+    value = math.max(0, math.min(5, math.floor(value * 10 + 0.5) / 10))
+    self.configurable.paragraph_indent = value
+    self:applyParagraphIndent()
+    Notification:notify(T(_("Indent set to: %1 em."), string.format("%.1f", value)))
+    return true
+end
+
+
 
 function ReaderTypeset:onToggleEmbeddedStyleSheet(toggle)
     local text
@@ -350,8 +387,7 @@ This stylesheet is to be used only with FB2 and FB3 documents, which are not cla
 end
 
 function ReaderTypeset:onApplyStyleSheet()
-    local tweaks_css = self.ui.styletweak:getCssText()
-    self.ui.document:setStyleSheet(self.css, tweaks_css)
+    self.ui.document:setStyleSheet(self.css, self:getStyleTweaksCss())
     self.ui:handleEvent(Event:new("UpdatePos"))
     return true
 end
@@ -359,8 +395,7 @@ end
 function ReaderTypeset:setStyleSheet(new_css)
     if new_css ~= self.css then
         self.css = new_css
-        local tweaks_css = self.ui.styletweak:getCssText()
-        self.ui.document:setStyleSheet(new_css, tweaks_css)
+        self.ui.document:setStyleSheet(new_css, self:getStyleTweaksCss())
         self.ui:handleEvent(Event:new("UpdatePos"))
     end
 end

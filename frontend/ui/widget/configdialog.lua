@@ -572,6 +572,7 @@ function ConfigOption:init()
                     config = self.config,
                     enabled = enabled,
                     row_count = row_count,
+                    fine_tune = self.options[c].fine_tune,
                     callback = function(arg)
                         if toggle[arg] == "⋮" then
                             if self.options[c].show_true_value_func and not self.options[c].more_options_param.show_true_value_func then
@@ -1009,7 +1010,7 @@ function ConfigDialog:onConfigChoose(values, name, event, args, position, hide_o
             when_applied_callback = refresh_dialog_func
             self.skip_paint = true
         end
-        if values then
+        if values and #values > 0 then
             self:onConfigChoice(name, values[position])
         end
         if event then
