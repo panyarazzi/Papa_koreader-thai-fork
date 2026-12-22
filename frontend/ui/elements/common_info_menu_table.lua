@@ -6,6 +6,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local Notification = require("ui/widget/notification")
 local UIManager = require("ui/uimanager")
 local Version = require("version")
+local BuildIdentity = require("build_identity")
 local dbg = require("dbg")
 local lfs = require("libs/libkoreader-lfs")
 local _ = require("gettext")
@@ -116,8 +117,28 @@ common_info.about = {
     text = _("About"),
     keep_menu_open = true,
     callback = function()
+        local identity_lines = {
+            "Project: " .. tostring(BuildIdentity.project or "KoReader-Thai-PapaKoReader"),
+            "Revision: " .. tostring(BuildIdentity.revision or "unknown"),
+            "Build: #" .. tostring(BuildIdentity.run_number or "unknown"),
+            "Workstream: " .. tostring(BuildIdentity.workstream or "unknown"),
+            "",
+            "Included changes:",
+        }
+        for _, feature in ipairs(BuildIdentity.features or {}) do
+            table.insert(identity_lines, "• " .. tostring(feature))
+        end
+        if BuildIdentity.release_notes and #BuildIdentity.release_notes > 0 then
+            table.insert(identity_lines, "")
+            table.insert(identity_lines, "Release notes:")
+            for _, note in ipairs(BuildIdentity.release_notes) do
+                table.insert(identity_lines, "• " .. tostring(note))
+            end
+        end
+        local identity_text = table.concat(identity_lines, "\n")
         UIManager:show(InfoMessage:new{
-            text = T(_("KOReader %1\n\nA document viewer for E Ink devices.\n\nLicensed under Affero GPL v3. All dependencies are free software.\n\nhttp://koreader.rocks"), BD.ltr(Version:getCurrentRevision())),
+            text = T(_("KOReader %1\n\nA document viewer for E Ink devices.\n\nLicensed under Affero GPL v3. All dependencies are free software.\n\nhttp://koreader.rocks"), BD.ltr(Version:getCurrentRevision()))
+                .. "\n\n" .. identity_text,
             icon = "koreader",
         })
     end

@@ -724,10 +724,21 @@ function Input:handleKeyBoardEv(ev)
         return self.event_map_adapter[keycode](ev)
     end
 
-    -- take device rotation into account
-    local rota = self.device.screen:getRotationMode()
-    if self.rotation_map[rota][keycode] then
-        keycode = self.rotation_map[rota][keycode]
+    -- Android VOLUME_UP (24) and VOLUME_DOWN (25) are used by Bluetooth
+    -- page-turn remotes. When requested, keep their logical page-turn mapping
+    -- stable across all screen rotations. This deliberately leaves every other
+    -- Android key (including PAGE_UP/PAGE_DOWN) and non-Android input untouched.
+    local keep_remote_mapping = self.device:isAndroid()
+        and G_reader_settings:isTrue("keep_remote_button_mapping")
+        and (ev.code == 24 or ev.code == 25)
+
+    -- take device rotation into account, except for explicitly locked Android
+    -- volume-key page-turn inputs.
+    if not keep_remote_mapping then
+        local rota = self.device.screen:getRotationMode()
+        if self.rotation_map[rota][keycode] then
+            keycode = self.rotation_map[rota][keycode]
+        end
     end
 
     if self.fake_event_set[keycode] then
